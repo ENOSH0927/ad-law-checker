@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>广告法违禁词检测器</title>
+<style>
+  :root {
+    --bg: #f6f0e4; --paper: #fffdf8; --ink: #241f18; --muted: #7a6e5d; --line: #e3d8c5;
+    --red: #a51d1d; --red-dark: #7f1212; --red-soft: #fde8e4;
+    --high: #b91c1c; --high-bg: #fee2e2; --medium: #b45309; --medium-bg: #fef3c7;
+    --low: #0e7490; --low-bg: #cffafe; --ok: #15803d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    width: 412px; max-height: 600px; overflow: hidden;
+    background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px; line-height: 1.55;
+  }
+  .app { display: flex; flex-direction: column; max-height: 600px; }
+  header {
+    background: #231f1a; color: #f8f1e4; padding: 12px 14px; display: flex; align-items: center; gap: 10px;
+  }
+  .seal {
+    width: 32px; height: 32px; border-radius: 8px; background: var(--red); color: #fff; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    font: 700 16px/1 "Songti SC", "SimSun", serif;
+  }
+  .head-text { flex: 1; min-width: 0; }
+  .head-text h1 { margin: 0; font-size: 14.5px; font-weight: 700; letter-spacing: .02em; }
+  .head-text p { margin: 1px 0 0; font-size: 11px; color: #c9bca6; }
+  .ver { font-size: 10.5px; color: #c9bca6; border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 1px 7px; }
+  main { padding: 12px 14px 4px; overflow-y: auto; max-height: 478px; }
+  main::-webkit-scrollbar { width: 8px; }
+  main::-webkit-scrollbar-thumb { background: #d9cbb4; border-radius: 4px; }
+  .input-wrap { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  textarea {
+    display: block; width: 100%; min-height: 92px; max-height: 160px; resize: vertical;
+    border: 0; outline: 0; padding: 10px 12px; background: transparent; color: var(--ink);
+    font: inherit; font-size: 13px; line-height: 1.65;
+  }
+  textarea::placeholder { color: #a89b87; }
+  .input-foot {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px dashed var(--line); background: #fbf6ec;
+  }
+  .count { margin-right: auto; font-size: 11px; color: var(--muted); padding-left: 4px; }
+  button { font: inherit; cursor: pointer; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 8px; padding: 4px 10px; font-size: 12px;
+  }
+  .btn:hover { border-color: var(--red); color: var(--red); }
+  .btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.primary:hover { background: var(--red-dark); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.ghost { background: transparent; }
+  .quick { display: flex; align-items: center; gap: 8px; margin: 9px 2px 2px; }
+  .quick .hint { color: var(--muted); font-size: 11px; }
+  .quick .spacer { flex: 1; }
+  .link-btn { background: transparent; border: 0; padding: 0; color: var(--red); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+  #results { margin-top: 10px; }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 16px 6px 10px; text-align: center; }
+  .empty b { color: var(--ink); }
+  .summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; }
+  .summary .headline { font-weight: 700; font-size: 13px; }
+  .summary .headline .num { color: var(--red); font-size: 16px; }
+  .summary .headline.clean { color: var(--ok); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 8px; font-size: 11px; background: #fff; border: 1px solid var(--line); }
+  .chip .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .chip.high .dot { background: var(--high); } .chip.medium .dot { background: var(--medium); } .chip.low .dot { background: var(--low); }
+  .chip.zero { opacity: .45; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .tab { background: transparent; border: 0; padding: 6px 8px 7px; font-size: 12.5px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tab.active { color: var(--red); border-bottom-color: var(--red); }
+  .tab .n { font-weight: 400; opacity: .8; }
+  .hit { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+  .hit.lv-high { border-left-color: var(--high); } .hit.lv-medium { border-left-color: var(--medium); } .hit.lv-low { border-left-color: var(--low); }
+  .hit-top { display: flex; align-items: center; gap: 6px; }
+  .badge { font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px; }
+  .badge.lv-high { background: var(--high-bg); color: #991b1b; } .badge.lv-medium { background: var(--medium-bg); color: #92400e; } .badge.lv-low { background: var(--low-bg); color: #155e75; }
+  .cat { font-size: 11px; color: var(--muted); }
+  .times { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .term { font-size: 14px; font-weight: 700; margin: 2px 0 4px; }
+  .hit p { margin: 2px 0; font-size: 11.8px; }
+  .hit .label { font-weight: 700; color: #574c3d; margin-right: 4px; }
+  .hit .rw-v { color: #92400e; font-weight: 600; }
+  .hit code { background: #f3ebdc; border-radius: 4px; padding: 1px 4px; font-size: 11px; }
+  .hit .links { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .hit .links a { color: var(--red); text-decoration: none; margin-right: 6px; }
+  .hit .links a:hover { text-decoration: underline; }
+  .hit .hit-actions { text-align: right; margin-top: 3px; }
+  .hit .hit-actions a { color: var(--muted); font-size: 11px; text-decoration: none; }
+  .hit .hit-actions a:hover { color: var(--red); text-decoration: underline; }
+  .rw-note { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+  .rw-box { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 12.8px; line-height: 1.8; white-space: pre-wrap; word-break: break-word; }
+  .rw-ok { background: #dcfce7; color: #166534; border-radius: 4px; padding: 1px 4px; }
+  .rw-warn { border-bottom: 2px dashed var(--high); }
+  .rw-legend { display: flex; gap: 10px; font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 3px; }
+  .rw-tools { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .more { text-align: center; color: var(--muted); font-size: 11.5px; padding: 2px 0 8px; }
+  footer {
+    flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line);
+    background: #fbf6ec; font-size: 11px; color: var(--muted);
+  }
+  footer .spacer { flex: 1; }
+  footer a { color: var(--red); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+  .notice { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.55; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="seal">查</div>
+    <div class="head-text">
+      <h1>广告法违禁词检测器</h1>
+      <p>本地离线检测 · 文案不上传 · 832 条规则</p>
+    </div>
+    <span class="ver" id="ver">v0.2.0</span>
+  </header>
+
+  <main>
+    <div class="input-wrap">
+      <textarea id="input" placeholder="粘贴或输入广告文案，实时检测违禁词、查看替换建议与改写稿……" spellcheck="false"></textarea>
+      <div class="input-foot">
+        <span class="count" id="count">0 字</span>
+        <button type="button" class="btn ghost" id="btn-demo">填入示例</button>
+        <button type="button" class="btn ghost" id="btn-clear">清空</button>
+        <button type="button" class="btn primary" id="btn-check">检测</button>
+      </div>
+    </div>
+    <div class="quick">
+      <span class="hint">网页输入框里可开启右下角「查」悬浮球实时检测</span>
+      <span class="spacer"></span>
+      <button type="button" class="link-btn" id="btn-copy-report">复制报告</button>
+      <button type="button" class="link-btn" id="btn-download">下载 .md</button>
+    </div>
+
+    <section id="results" aria-live="polite">
+      <div class="empty"><b>在上方粘贴一段文案</b><br>检测结果、改写稿与审稿报告会显示在这里</div>
+    </section>
+    <p class="notice" id="disclaimer"></p>
+  </main>
+
+  <footer>
+    <span id="foot-stats"></span>
+    <span class="spacer"></span>
+    <a id="link-repo" href="#" target="_blank" rel="noopener noreferrer">项目主页 ↗</a>
+    <a id="link-feedback" href="#" target="_blank" rel="noopener noreferrer">反馈 ↗</a>
+  </footer>
+</div>
+
+<script src="engine.js"></script>
+<script src="data.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

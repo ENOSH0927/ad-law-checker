@@ -1,0 +1,60 @@
+name: 误报反馈
+description: 某个词条在正常语境下被误判，或建议降低等级 / 补充语境豁免
+title: "[误报] "
+labels: ["false-positive"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！网页版、扩展面板和词库里的「误报反馈」链接会自动预填规则 ID、词条、命中片段与渠道。
+        提交前请确认文案片段已脱敏。
+  - type: input
+    id: rule-id
+    attributes:
+      label: 规则 ID
+      description: 命中卡片或词库浏览器中的规则 id，例如 cos-001、abs-172
+      placeholder: cos-001
+    validations:
+      required: true
+  - type: input
+    id: term
+    attributes:
+      label: 词条
+      description: 规则展示名称
+      placeholder: 药妆
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: 命中片段 / 原文语境
+      description: 请保留命中词前后各 10 个字左右，便于补充 exclude 语境白名单；可脱敏
+      render: text
+      placeholder: 最高人民法院发布指导意见，市第一人民医院……
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: 使用渠道
+      options:
+        - 网页版
+        - 浏览器扩展
+        - 命令行版
+        - 其他
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 为什么不应命中
+      description: 请说明商品或服务类别、资质、证据、语境，或对应的法条 / 豁免依据
+      placeholder: 这里的「保本」是「确保本次」的一部分，不是金融承诺……
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: 期望处理
+      placeholder: 增加 exclude 白名单 / 降低风险等级 / 删除词条 / 补充 rewrite 建议

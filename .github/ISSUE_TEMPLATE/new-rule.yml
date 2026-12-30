@@ -1,0 +1,72 @@
+name: 漏报 / 新词条建议
+description: 建议新增违禁词、正则规则或补充某条规则的依据与替换建议
+title: "[词条] "
+labels: ["enhancement", "word-list"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        新增词条请尽量附上法律、行政法规、部门规章、国家标准或监管口径依据；不确定具体条号时写到法规名称即可。
+  - type: input
+    id: term
+    attributes:
+      label: 词条 / 表达
+      placeholder: 全网最划算
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 建议类目
+      options:
+        - 绝对化用语（absolute）
+        - 权威背书与特供（authority）
+        - 医疗健康（medical）
+        - 化妆品与美妆（beauty）
+        - 食品与标签（food）
+        - 金融理财（finance）
+        - 教育培训（education）
+        - 促销与价格（sale）
+        - 效果承诺与夸大宣传（claim）
+        - 房地产广告（realestate）
+        - 迷信与不良导向（folk）
+        - 新类目（请在语境说明中写明）
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: 建议风险等级
+      options:
+        - 高风险（high）
+        - 中风险（medium）
+        - 提示（low）
+      default: 1
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: 典型文案示例
+      render: text
+      placeholder: 这款面霜全网最划算，错过再等一年！
+    validations:
+      required: true
+  - type: textarea
+    id: basis
+    attributes:
+      label: 法律依据 / 来源链接
+      description: 法规名称、条款或官方链接
+      placeholder: 《广告法》第九条第（三）项；《广告绝对化用语执法指南》
+    validations:
+      required: true
+  - type: input
+    id: rewrite
+    attributes:
+      label: 建议替换表述（可选）
+      placeholder: 活动价清晰、性价比高
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明（可选）
+      description: 例如正则写法、需要排除的语境（exclude）、是否只适用于特定类目

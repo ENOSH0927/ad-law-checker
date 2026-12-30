@@ -25,7 +25,8 @@
   "advice": "可选：覆盖类目默认建议的针对性改写建议",
   "basis": "可选：覆盖类目默认依据的具体条款",
   "pattern": "可选：正则表达式（写了它就不再按字面匹配）",
-  "exclude": "可选：语境豁免正则，命中上下文时忽略该次匹配"
+  "exclude": "可选：语境豁免正则，命中上下文时忽略该次匹配",
+  "rewrite": "可选：替换后的建议表述；正则规则可使用 $1…$9 引用捕获组"
 }
 ```
 
@@ -41,6 +42,13 @@
 | `exclude` | 否 | 语境豁免正则：在命中位置前后约 10 个字符的窗口中搜索，匹配则忽略本次命中 |
 | `advice` | 否 | 针对该词条的改写建议；省略时使用类目默认建议 |
 | `basis` | 否 | 针对该词条的法律依据；省略时使用类目默认依据 |
+| `rewrite` | 否 | 机器替换建议（单行文本）。字面规则直接写成替换后的短语；正则规则可用 `$1`…`$9` 引用捕获组（如 `sale-042` 的 `活动价 $1 元（优惠真实、规则清晰）`）。替换后的短语应尽量避免再次命中任何规则（`tests/engine.test.mjs` 会对字面词条自动校验） |
+
+### 来源与类目豁免
+
+- 所有来源放在 `meta.sources`，每个来源是一个对象：`id`、`short`（界面展示的短名）、`name`、`authority`（发布机关）、`published`（发布日期 `YYYY-MM-DD`）、`effective`（施行/实施日期，可为空）、`url`（官方链接）、`note`（要点）。
+- 每个类目需有 `source_ids`（引用 `meta.sources` 中的 `id`）和 `exemption`（该类目的豁免情形与边界说明）。
+- 修改来源后，网页版、扩展面板、CLI 与 Markdown 报告会自动同步。
 
 ### 级别怎么定
 
@@ -58,22 +66,32 @@
 ## 修改后必须运行
 
 ```bash
-# 1. 校验词库格式、正则合法性，并把 data/words.json 内嵌进 index.html
+# 1. 校验词库并同步 index.html 与 extension/ 生成文件
 python tools/build.py
 
-# 2. 运行全部单元测试
+# 2. 运行 Python 单元测试与 Node 引擎测试
 python -m unittest discover -s tests -v
+node --test tests/engine.test.mjs
 ```
 
-两者都通过后再提交 PR。如果新增了典型匹配场景，欢迎在 `tests/test_adcheck.py` 里补一条用例。
+两者都通过后再提交 PR。`tools/build.py` 会重写以下自动生成文件，请一并提交：
+
+- `index.html` 中的 `@adcheck-data` 与 `@adcheck-engine` 标记块；
+- `extension/engine.js`（来自 `src/engine.js`）；
+- `extension/data.js`（来自 `data/words.json`）。
+
+只改匹配 / 改写 / 报告逻辑时，请修改唯一源文件 `src/engine.js`，不要手改 `index.html` 或 `extension/engine.js` 里的副本。
+
+如果新增了典型匹配场景，欢迎在 `tests/test_adcheck.py` 或 `tests/engine.test.mjs` 里补一条用例。
 
 ## 报告误报 / 漏报
 
-提 Issue 时请尽量附上：
-
-1. 原始文案片段（可脱敏）；
-2. 你认为不应命中 / 应该命中的词条；
-3. 对应的法条或监管口径（如能找到）。
+- 网页版命中卡片、词库浏览器与扩展面板都带「误报反馈」链接，会自动预填规则 ID、词条、命中片段与渠道，跳转到 `.github/ISSUE_TEMPLATE/false-positive.yml`；
+- 漏报或新词条建议可使用 `.github/ISSUE_TEMPLATE/new-rule.yml`；
+- 直接提 Issue 时请尽量附上：
+  1. 原始文案片段（可脱敏）；
+  2. 你认为不应命中 / 应该命中的词条；
+  3. 对应的法条或监管口径（如能找到）。
 
 ## 提交信息
 

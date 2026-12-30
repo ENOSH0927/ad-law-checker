@@ -12,9 +12,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: 校验词库并确认网页数据已同步
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 校验词库并确认网页 / 扩展生成文件已同步
         run: python tools/build.py --check
-      - name: 运行单元测试
+      - name: 检查 JavaScript 语法
+        run: |
+          for f in src/engine.js extension/background.js extension/content.js extension/popup.js extension/engine.js extension/data.js; do
+            node --check "$f"
+          done
+      - name: 运行 Python 单元测试
         run: python -m unittest discover -s tests -v
-      - name: 演示命令行检测
-        run: python cli/adcheck.py "全网最低价，7天见效，签约保过！" --no-color || true
+      - name: 运行 Node 引擎测试
+        run: node --test tests/engine.test.mjs
+      - name: 演示命令行检测（含改写稿）
+        run: python cli/adcheck.py "原价599现价199，全网最低价，7天见效，签约保过！" --rewrite --no-color || true

@@ -1,0 +1,393 @@
+/* 广告法违禁词检测器 · 共享匹配引擎（网页版 / 浏览器插件 / Node 测试共用）
+ * 唯一源文件：src/engine.js
+ * 由 tools/build.py 同步到 index.html 的内嵌块与 extension/engine.js，请勿手改副本。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ADCheckEngine = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var LEVEL_WEIGHT = { high: 3, medium: 2, low: 1 };
+  var LEVEL_ORDER = ['high', 'medium', 'low'];
+  var REPO_URL = 'https://github.com/ENOSH0927/ad-law-checker';
+
+  function create(data) {
+    if (!data || !Array.isArray(data.rules)) throw new Error('词库数据格式不正确');
+    var meta = data.meta || {};
+    var levels = data.levels || [];
+    var categories = data.categories || [];
+    var rules = data.rules || [];
+    var levelMap = {}, catMap = {}, sourceMap = {};
+    levels.forEach(function (l) { levelMap[l.id] = l; });
+    categories.forEach(function (c) { catMap[c.id] = c; });
+    (meta.sources || []).forEach(function (s) { if (s && s.id) sourceMap[s.id] = s; });
+
+    // ---------- 预编译规则 ----------
+    var compiled = rules.map(function (rule) {
+      var isRegex = !!rule.pattern;
+      return {
+        rule: rule,
+        isRegex: isRegex,
+        re: isRegex ? new RegExp(rule.pattern, 'gi') : null,
+        lower: isRegex ? '' : String(rule.term).toLowerCase(),
+        excludeRe: rule.exclude ? new RegExp(rule.exclude, 'i') : null
+      };
+    });
+
+    // ---------- 核心匹配引擎（与 cli/adcheck.py 保持一致） ----------
+    function findMatches(text, opts) {
+      opts = opts || {};
+      if (!text) return [];
+      var minWeight = LEVEL_WEIGHT[opts.minLevel || 'low'] || 1;
+      var catSet = null;
+      if (opts.categories && opts.categories.length) {
+        catSet = {};
+        opts.categories.forEach(function (c) { catSet[c] = true; });
+      }
+      var lowerText = text.toLowerCase();
+      var candidates = [];
+      var i, c, idx, from, m, re;
+
+      for (i = 0; i < compiled.length; i++) {
+        c = compiled[i];
+        if (LEVEL_WEIGHT[c.rule.level] < minWeight) continue;
+        if (catSet && !catSet[c.rule.category]) continue;
+        if (!c.isRegex) {
+          if (!c.lower) continue;
+          from = 0;
+          while ((idx = lowerText.indexOf(c.lower, from)) !== -1) {
+            candidates.push({ start: idx, end: idx + c.lower.length, rule: c.rule, excludeRe: c.excludeRe });
+            from = idx + c.lower.length;
+          }
+        } else {
+          re = new RegExp(c.re.source, c.re.flags);
+          while ((m = re.exec(text)) !== null) {
+            if (m[0].length === 0) { re.lastIndex++; continue; }
+            candidates.push({ start: m.index, end: m.index + m[0].length, rule: c.rule, excludeRe: c.excludeRe });
+          }
+        }
+      }
+
+      // 排除语境白名单（如“最高人民法院”“第一时间”）
+      var kept = [];
+      for (i = 0; i < candidates.length; i++) {
+        var cand = candidates[i];
+        if (cand.excludeRe) {
+          var ctx = text.slice(Math.max(0, cand.start - 10), Math.min(text.length, cand.end + 12));
+          if (cand.excludeRe.test(ctx)) continue;
+        }
+        kept.push(cand);
+      }
+
+      // 重叠消解：优先保留更长、等级更高的命中
+      kept.sort(function (a, b) {
+        var la = a.end - a.start, lb = b.end - b.start;
+        if (lb !== la) return lb - la;
+        var wa = LEVEL_WEIGHT[a.rule.level], wb = LEVEL_WEIGHT[b.rule.level];
+        if (wb !== wa) return wb - wa;
+        return a.start - b.start;
+      });
+      var chosen = [];
+      for (i = 0; i < kept.length; i++) {
+        var item = kept[i];
+        var overlap = false;
+        for (var j = 0; j < chosen.length; j++) {
+          if (item.start < chosen[j].end && item.end > chosen[j].start) { overlap = true; break; }
+        }
+        if (!overlap) chosen.push(item);
+      }
+      chosen.sort(function (a, b) { return a.start - b.start; });
+      chosen.forEach(function (h) { h.text = text.slice(h.start, h.end); });
+      return chosen;
+    }
+
+    function summarize(matches) {
+      var byLevel = { high: 0, medium: 0, low: 0 };
+      var byCategory = {};
+      var rulesSeen = {};
+      matches.forEach(function (m) {
+        byLevel[m.rule.level] = (byLevel[m.rule.level] || 0) + 1;
+        byCategory[m.rule.category] = (byCategory[m.rule.category] || 0) + 1;
+        rulesSeen[m.rule.id] = true;
+      });
+      return {
+        total: matches.length,
+        uniqueRules: Object.keys(rulesSeen).length,
+        categoryCount: Object.keys(byCategory).length,
+        byLevel: byLevel,
+        byCategory: byCategory
+      };
+    }
+
+    // ---------- 规则元信息 ----------
+    function categoryOf(rule) {
+      return catMap[rule.category] || { id: rule.category, name: rule.category, advice: '', basis: '', source_ids: [] };
+    }
+    function levelOf(rule) {
+      return levelMap[rule.level] || { id: rule.level, name: rule.level };
+    }
+    function adviceOf(rule) { return rule.advice || categoryOf(rule).advice || ''; }
+    function basisOf(rule) { return rule.basis || categoryOf(rule).basis || ''; }
+    function rewriteOf(rule) { return typeof rule.rewrite === 'string' ? rule.rewrite : ''; }
+    function exemptionOf(rule) { return categoryOf(rule).exemption || ''; }
+
+    function sourceById(id) { return sourceMap[id] || null; }
+
+    function sourcesForRule(rule) {
+      var cat = categoryOf(rule);
+      var ids = cat.source_ids || [];
+      var out = [];
+      ids.forEach(function (id) {
+        var s = sourceMap[id];
+        if (s) out.push(s);
+      });
+      return out;
+    }
+
+    // 支持 rewrite 模板中的 $1…$9（从正则规则命中文本里取捕获组）
+    function expandRewrite(rule, matchedText) {
+      var tpl = rewriteOf(rule);
+      if (!tpl || !rule.pattern || tpl.indexOf('$') === -1) return tpl;
+      try {
+        var re = new RegExp(rule.pattern, 'i');
+        var mm = re.exec(matchedText || '');
+        if (mm) {
+          tpl = tpl.replace(/\$(\d)/g, function (_, n) {
+            var v = mm[Number(n)];
+            return v == null ? '' : v;
+          });
+        }
+      } catch (err) { /* ignore */ }
+      return tpl;
+    }
+
+    // ---------- 改写稿 ----------
+    function buildRewrite(text, matches) {
+      text = text || '';
+      matches = matches || [];
+      var segments = [];
+      var out = '';
+      var pos = 0;
+      var replaced = 0;
+      var unresolved = 0;
+      var replacedRules = {}, unresolvedRules = {};
+
+      matches.forEach(function (m) {
+        if (m.start < pos) return;
+        if (m.start > pos) {
+          var plain = text.slice(pos, m.start);
+          segments.push({ kind: 'plain', text: plain });
+          out += plain;
+        }
+        var rw = expandRewrite(m.rule, m.text);
+        if (rw) {
+          segments.push({ kind: 'replaced', text: rw, original: m.text, rule: m.rule });
+          out += rw;
+          replaced++;
+          replacedRules[m.rule.id] = true;
+        } else {
+          segments.push({ kind: 'unresolved', text: m.text, original: m.text, rule: m.rule });
+          out += m.text;
+          unresolved++;
+          unresolvedRules[m.rule.id] = true;
+        }
+        pos = m.end;
+      });
+      if (pos < text.length) {
+        var tail = text.slice(pos);
+        segments.push({ kind: 'plain', text: tail });
+        out += tail;
+      }
+      return {
+        text: out,
+        replaced: replaced,
+        unresolved: unresolved,
+        replacedRules: Object.keys(replacedRules).length,
+        unresolvedRules: Object.keys(unresolvedRules).length,
+        segments: segments
+      };
+    }
+
+    // ---------- 按词条聚合 ----------
+    function groupByRule(matches) {
+      var groups = {};
+      matches.forEach(function (m, idx) {
+        var id = m.rule.id;
+        if (!groups[id]) groups[id] = { rule: m.rule, count: 0, firstIndex: idx, firstText: m.text, starts: [] };
+        groups[id].count++;
+        groups[id].starts.push(m.start);
+      });
+      return Object.keys(groups).map(function (k) { return groups[k]; });
+    }
+
+    function sortedGroups(matches) {
+      return groupByRule(matches).sort(function (a, b) {
+        var wa = LEVEL_WEIGHT[a.rule.level], wb = LEVEL_WEIGHT[b.rule.level];
+        if (wb !== wa) return wb - wa;
+        return a.firstIndex - b.firstIndex;
+      });
+    }
+
+    // ---------- 反馈链接 ----------
+    function buildIssueUrl(rule, snippet, channel) {
+      var params = [
+        'template=false-positive.yml',
+        'title=' + encodeURIComponent('[误报] ' + rule.id + ' ' + rule.term),
+        'rule-id=' + encodeURIComponent(rule.id),
+        'term=' + encodeURIComponent(rule.term),
+        'snippet=' + encodeURIComponent(String(snippet || '').slice(0, 160)),
+        'channel=' + encodeURIComponent(channel || '网页版')
+      ];
+      return REPO_URL + '/issues/new?' + params.join('&');
+    }
+
+    // ---------- 纯文本报告（复制到聊天/文档） ----------
+    function buildTextReport(text, matches) {
+      var s = summarize(matches);
+      var lines = [];
+      lines.push('【广告法违禁词检测报告】');
+      lines.push('原文 ' + text.length + ' 字 · 命中 ' + s.total + ' 处（高风险 ' + s.byLevel.high + ' / 中风险 ' + s.byLevel.medium + ' / 提示 ' + s.byLevel.low + '）');
+      lines.push('');
+      var groups = sortedGroups(matches);
+      if (groups.length === 0) {
+        lines.push('未发现命中词条。');
+      } else {
+        groups.forEach(function (g) {
+          var r = g.rule;
+          lines.push('[' + levelOf(r).name + '] ' + r.term + ' · ' + categoryOf(r).name + ' ×' + g.count + '（' + r.id + '）');
+          lines.push('  建议：' + adviceOf(r));
+          var rw = expandRewrite(r, g.firstText);
+          if (rw) lines.push('  可替换为：' + rw);
+          lines.push('  依据：' + basisOf(r));
+          var srcs = sourcesForRule(r);
+          if (srcs.length) lines.push('  来源：' + srcs.map(function (x) { return x.short || x.name; }).join('、'));
+        });
+      }
+      lines.push('');
+      lines.push('声明：本结果仅作文案自查参考，不构成法律意见，不能替代监管部门认定或执业律师意见。');
+      lines.push('由「广告法违禁词检测器」本地离线生成 · ' + (meta.repo || REPO_URL));
+      return lines.join('\n');
+    }
+
+    function mdEscape(s) {
+      return String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+    }
+
+    // ---------- Markdown 审稿报告（可下载、可贴进 PR/文档） ----------
+    function buildMarkdownReport(text, matches, opts) {
+      opts = opts || {};
+      var s = summarize(matches);
+      var groups = sortedGroups(matches);
+      var rw = buildRewrite(text, matches);
+      var lines = [];
+      lines.push('# 广告法违禁词检测报告');
+      lines.push('');
+      lines.push('- 原文：' + text.length + ' 字');
+      lines.push('- 命中：' + s.total + ' 处（高风险 ' + s.byLevel.high + ' / 中风险 ' + s.byLevel.medium + ' / 提示 ' + s.byLevel.low + '）');
+      lines.push('- 涉及：' + s.uniqueRules + ' 个词条、' + s.categoryCount + ' 个类目');
+      lines.push('- 工具：广告法违禁词检测器 v' + (meta.version || '?') + '（本地离线运行，文案不上传）');
+      lines.push('');
+      lines.push('## 命中明细');
+      lines.push('');
+      if (groups.length === 0) {
+        lines.push('未发现命中词条。未命中不代表一定合规，请结合商品类别、资质与语境复核。');
+      } else {
+        lines.push('| 等级 | 词条 | 类目 | 次数 | 建议替换 | 改写建议 | 法律依据 |');
+        lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+        groups.forEach(function (g) {
+          var r = g.rule;
+          var rwText = expandRewrite(r, g.firstText);
+          lines.push('| ' + [
+            levelOf(r).name,
+            mdEscape(r.term),
+            mdEscape(categoryOf(r).name),
+            '×' + g.count,
+            rwText ? mdEscape(rwText) : '—',
+            mdEscape(adviceOf(r)),
+            mdEscape(basisOf(r))
+          ].join(' | ') + ' |');
+        });
+        if (opts.includeRewriteDraft !== false) {
+          lines.push('');
+          lines.push('## 改写稿（机器建议）');
+          lines.push('');
+          lines.push('> 自动替换 ' + rw.replaced + ' 处，仍有 ' + rw.unresolved + ' 处需人工改写；自动替换仅供参考，请务必人工复核语义与事实依据。');
+          lines.push('');
+          lines.push('```text');
+          lines.push(rw.text);
+          lines.push('```');
+        }
+      }
+      // 来源
+      var usedIds = {};
+      if (groups.length) {
+        groups.forEach(function (g) {
+          sourcesForRule(g.rule).forEach(function (src) { if (src.id) usedIds[src.id] = true; });
+        });
+      } else {
+        (meta.sources || []).forEach(function (src) { if (src && typeof src === 'object' && src.id) usedIds[src.id] = true; });
+      }
+      var usedSources = (meta.sources || []).filter(function (src) {
+        return src && typeof src === 'object' && src.name && (!src.id || usedIds[src.id]);
+      });
+      if (usedSources.length) {
+        lines.push('');
+        lines.push('## 依据来源');
+        lines.push('');
+        usedSources.forEach(function (src) {
+          var bits = [];
+          if (src.authority) bits.push(src.authority);
+          if (src.published) bits.push('发布 ' + src.published);
+          if (src.effective) bits.push('施行 ' + src.effective);
+          var line = '- ' + src.name + (bits.length ? '（' + bits.join('；') + '）' : '');
+          if (src.url) line += ' ' + src.url;
+          if (src.note) line += ' — ' + src.note;
+          lines.push(line);
+        });
+      }
+      lines.push('');
+      lines.push('## 免责声明');
+      lines.push('');
+      lines.push('> ' + (meta.disclaimer || '本工具仅作文案自查参考，不构成法律意见。'));
+      lines.push('');
+      lines.push('由「广告法违禁词检测器」本地离线生成' + (opts.generatedAt ? ' · ' + opts.generatedAt : '') + '。');
+      lines.push('');
+      return lines.join('\n');
+    }
+
+    return {
+      meta: meta,
+      levels: levels,
+      categories: categories,
+      rules: rules,
+      levelMap: levelMap,
+      categoryMap: catMap,
+      findMatches: findMatches,
+      summarize: summarize,
+      categoryOf: categoryOf,
+      levelOf: levelOf,
+      adviceOf: adviceOf,
+      basisOf: basisOf,
+      rewriteOf: rewriteOf,
+      exemptionOf: exemptionOf,
+      sourceById: sourceById,
+      sourcesForRule: sourcesForRule,
+      expandRewrite: expandRewrite,
+      buildRewrite: buildRewrite,
+      groupByRule: groupByRule,
+      sortedGroups: sortedGroups,
+      buildIssueUrl: buildIssueUrl,
+      buildTextReport: buildTextReport,
+      buildMarkdownReport: buildMarkdownReport,
+      formatNum: function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+    };
+  }
+
+  return {
+    create: create,
+    LEVEL_WEIGHT: LEVEL_WEIGHT,
+    LEVEL_ORDER: LEVEL_ORDER,
+    REPO_URL: REPO_URL
+  };
+});

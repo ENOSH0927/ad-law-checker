@@ -128,8 +128,12 @@
       var limit = 60;
       html += groups.slice(0, limit).map(function (g) {
         var r = g.rule;
-        var rw = engine.expandRewrite(r, g.firstText);
-        var sample = r.pattern ? '<p><span class="label">命中示例</span><code>' + esc(g.firstText) + '</code></p>' : '';
+        var matched = g.firstMatched || g.firstText;
+        var rw = engine.expandRewrite(r, matched);
+        var sample = r.pattern ? '<p><span class="label">命中示例</span><code>' + esc(matched) + '</code></p>' : '';
+        if (g.firstMatched && g.firstMatched !== g.firstText) {
+          sample += '<p><span class="label">归一化命中</span><code>' + esc(g.firstMatched) + '</code></p>';
+        }
         var rwLine = rw ? '<p><span class="label">建议替换</span>「<span class="rw-v">' + esc(rw) + '</span>」</p>' : '';
         var srcs = engine.sourcesForRule(r);
         var srcHtml = '';
@@ -139,7 +143,7 @@
             return src.url ? '<a href="' + esc(safeHref(src.url)) + '" target="_blank" rel="noopener noreferrer">' + label + ' ↗</a>' : '<span>' + label + '</span>';
           }).join('') + '</div>';
         }
-        var fb = engine.buildIssueUrl(r, g.firstText, '扩展弹窗');
+        var fb = engine.buildIssueUrl(r, matched, '扩展弹窗');
         var platTag = platformTagText(r);
         var catHtml = esc(engine.categoryOf(r).name) + (platTag ? '<span class="plat-tag">' + esc(platTag) + '</span>' : '');
         return '<div class="hit lv-' + r.level + '">' +

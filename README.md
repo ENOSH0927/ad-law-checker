@@ -1,8 +1,8 @@
 # 广告法违禁词检测器 · ad-law-checker
 
-> 也常被叫作「极限词雷达」：粘贴文案或在网页输入框里直接输入，本地标出风险词、给出替换建议、自动改写稿与法律依据；除国家广告法词库外，还内置 10 个中国主流内容与电商平台的规则包。纯前端、零依赖、**文案不上传**。
+> 也常被叫作「极限词雷达」：粘贴文案或在网页输入框里直接输入，本地标出风险词、给出替换建议、自动改写稿与法律依据；除国家广告法词库外，还内置 10 个中国主流内容与电商平台的规则包，并能自动识别繁体、异体与全角写法。网页版与扩展离线自包含、**文案不上传**。
 
-![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.3.0-E4572E) ![zero-deps](https://img.shields.io/badge/依赖-0%20(标准库)-2F6B62) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
+![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.4.0-E4572E) [![deps](https://img.shields.io/badge/运行时依赖-1%20个已内置(opencc--js)-2F6B62)](THIRD_PARTY_NOTICES.md) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
 
 ![页面截图](docs/screenshot.png)
 
@@ -14,14 +14,17 @@
 
 - **国家广告法词库**：`data/words.json`，832 条规则（含 24 条正则、481 条自动替换建议），覆盖 11 个常见广告风险类目，每条规则关联结构化法源与类目豁免说明；
 - **平台规则包（v0.3.0）**：`data/platforms.json`，覆盖小红书、抖音、微信、微博、哔哩哔哩、知乎、快手、淘宝/天猫、京东、拼多多 10 个平台，139 条平台规则（含 17 条正则、139 条改写建议）、9 个平台类目与 33 项平台官方来源；
-- **一个网页版**：`index.html`，双击即可用，检测全程在浏览器本地完成，断网也能跑；支持平台选择、广告法/平台命中分开筛选、一键改写稿与 Markdown 审稿报告下载；
-- **一个浏览器扩展**：`extension/`（Chrome / Edge，Manifest V3），在任意网页的输入框、文本域、可编辑区域旁实时检测，**自动识别当前所在的平台**（小红书/抖音/微信/微博/B站/知乎/快手/淘宝天猫/京东/拼多多），也可手动切换；支持选中文字右键检测和扩展弹窗粘贴检测；
-- **一个命令行版**：`cli/adcheck.py`，只用 Python 标准库，可接入 CI 做文案体检，支持 `--platform` 选择平台、`--rewrite` 附自动改写稿、`--list-platforms` 查看平台。
+- **一个网页版**：`index.html`，双击即可用，检测全程在浏览器本地完成，断网也能跑；已内嵌 `opencc-js`（MIT / Apache-2.0）做繁简归一化，仍保持单文件离线自包含；支持平台选择、广告法/平台命中分开筛选、一键改写稿与 Markdown 审稿报告下载；
+- **一个浏览器扩展**：`extension/`（Chrome / Edge，Manifest V3），在任意网页的输入框、文本域、可编辑区域旁实时检测，**自动识别当前所在的平台**（小红书/抖音/微信/微博/B站/知乎/快手/淘宝天猫/京东/拼多多），也可手动切换；同样内置 `opencc-js`，自动识别繁体与全角写法；支持选中文字右键检测和扩展弹窗粘贴检测；
+- **一个命令行版**：`cli/adcheck.py`，只用 Python 标准库（不安装任何第三方 Python 包，繁简单字表 `data/t2s.json` 随仓库分发），可接入 CI 做文案体检，支持 `--platform` 选择平台、`--rewrite` 附自动改写稿、`--list-platforms` 查看平台、`--no-normalize` 关闭归一化。
 
-三端共用同一套匹配引擎（`src/engine.js` / `cli/adcheck.py`）与同一份数据（`data/words.json` + `data/platforms.json`）。
+三端共用同一套匹配引擎（`src/engine.js` / `cli/adcheck.py`）与同一份数据（`data/words.json` + `data/platforms.json`），并默认开启繁简 / 全角归一化。
+
+第三方组件、许可证与分发位置见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 功能
 
+- **繁简与全角归一化（v0.4.0）**：网页版、扩展与命令行自动把繁体 / 异体字转简体、全角字母数字与常见符号转半角（如「全網最低價」「藥妝」「１００％」「7天見效」都能命中）；高亮仍落在原文上，命中卡片会显示「归一化后命中」，正则改写建议的捕获组也能正确展开；
 - **多平台规则检测（v0.3.0）**：内置 10 个平台规则包；网页版顶部可切换平台，结果可分别筛选「广告法 / 平台规则」，命中卡片带平台标签与规则依据，扩展自动识别站点，CLI 用 `--platform` 指定；
 - **实时检测**：粘贴或输入文案，立即高亮命中词并分级为 **高风险 / 中风险 / 提示**；
 - **改写建议升级**：481 条规则内置「建议替换」，支持正则捕获组（如「原价599今天现价199」→「活动价 199 元（优惠真实、规则清晰）」）；一键生成整段**改写稿**，可复制或下载 **Markdown 审稿报告**；
@@ -39,7 +42,7 @@
 
 1. 下载或克隆本仓库；
 2. 双击打开 `index.html`（不需要服务器、不需要联网、不需要安装任何东西）；
-3. 粘贴文案，或点「填入示例」看效果；
+3. 粘贴文案，或点「填入示例」看效果（繁体、异体字或全角写法也会自动识别，例如「全網最低價」「１００％安全」）；
 4. 在「发布平台」条选择目标平台（默认全部平台）；结果会同时展示广告法命中与平台规则命中，可分别筛选；
 5. 检测后可查看「改写稿（机器建议）」、复制报告或下载 Markdown 审稿报告（含广告法与平台规则两套明细、改写稿与来源）。
 
@@ -67,11 +70,14 @@
 
 ### 命令行版
 
-只需要 Python 3.9+（Windows / macOS / Linux 均可），**无第三方依赖**。
+只需要 Python 3.9+（Windows / macOS / Linux 均可），**不依赖任何第三方 Python 包**。默认开启繁体与全角归一化；繁简单字表 `data/t2s.json` 由 `opencc-js` 生成并随仓库分发，全角转半角由脚本内置映射完成，不需要 `pip install`。
 
 ```bash
 # 直接检测一段文案
 python cli/adcheck.py "这款面霜全网最好用，7天见效！"
+
+# 繁体 + 全角同样识别（命中位置和高亮保留原文）
+python cli/adcheck.py "這款藥妝級配方，7天見效，全網最低價，１００％安全！" --rewrite
 
 # 从文件或标准输入读取
 python cli/adcheck.py --file 文案.txt
@@ -113,6 +119,7 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 | `--category ID` | 只检测指定类目，可重复指定（可选广告法类目或平台类目）；用 `--list-categories` 查看全部 ID |
 | `--platform ID` | 只检测指定平台规则，可重复或逗号分隔（如 `--platform xiaohongshu,taobao`）；`all` 全部平台（默认），`none` 同 `--no-platform` |
 | `--no-platform` | 关闭平台规则，只检测广告法词库 |
+| `--no-normalize` | 关闭繁简与全角归一化，按原始文本严格匹配（适合排查误报或对比结果） |
 | `--platform-data PATH` | 使用自定义平台规则文件，默认 `data/platforms.json` |
 | `--list-platforms` | 列出全部内置平台 ID、名称与规则数 |
 | `--fail-on high\|medium\|low\|never` | 命中达到该等级及以上时返回退出码 1（广告法与平台命中均计入），默认 `never` |
@@ -121,6 +128,21 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 | `--list-categories` / `--version` | 列出类目 / 显示版本 |
 
 退出码：`0` 正常，`1` 触发 `--fail-on`，`2` 参数或输入错误，`3` 词库读取失败。
+
+## 繁简与全角归一化（v0.4.0）
+
+很多违规词会写成繁体、异体或全角来绕过检查，例如「全網最低價」「國家級」「１００％」「7天見效」。v0.4.0 起，三端默认先做归一化再匹配：
+
+| 端 | 繁体 / 异体 → 简体 | 全角 → 半角 | 实现位置 |
+| --- | --- | --- | --- |
+| 网页版 | `opencc-js`（`t2cn` 精简包，含词组级转换，已内嵌） | 内置映射 | `index.html` 内嵌 `vendor/opencc-js/t2cn.js` |
+| 浏览器扩展 | 同上（`extension/vendor/opencc-js/t2cn.js`） | 内置映射 | `manifest.json` / `popup.html` 在 `engine.js` 前加载 |
+| 命令行 | `data/t2s.json` 逐字表 + 全角映射（纯标准库） | 内置映射 | `cli/adcheck.py` 的 `TextNormalizer` |
+
+- **归一化只用于扫描，结果仍落在原文上**：`start / end / text` 始终指向原文（高亮显示「全網最低價」而不是替换成简体）；命中卡片会附带一行「归一化后命中：全网最低价」，JSON 中对应 `normalized_text` 字段；改写稿优先用归一化后的命中文本展开正则捕获组（如「原價５９９，今天現價１９９」→「活动价 199 元（优惠真实、规则清晰）」）。
+- **只转全角字母、数字与常见符号**（如 `０-９`、`Ａ-Ｚ`、`ａ-ｚ`、`％`、`＋`、`－`、`．`、`／`、`＝`、`＠`、`＿` 和全角空格），**保留中文全角标点**（`，。！？：；（）` 等），避免把「距地铁站步行5分钟，20分钟…」里的逗号改成半角后改变正则排除语境。
+- **可关闭**：CLI 使用 `--no-normalize` 关闭；引擎 API 使用 `ADCheckEngine.create(data, platformData, { normalize: false })` 或 `Engine(data, platformData, normalize=False)`；未加载 `opencc-js` 时网页引擎仍会做全角转半角。
+- **边界**：当前只做繁体 / 异体 / 全角归一化；谐音、拆字、间隔符号、拼音缩写等规避写法尚未处理（见路线图）。`opencc-js` 的许可证与分发说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 平台规则包（v0.3.0）
 
@@ -151,7 +173,7 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 
 ## 词库
 
-当前版本 **v0.3.0**（更新于 2026-12-30），共 **971 条规则**：广告法词库 **832 条** + 平台规则 **139 条**。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。
+当前版本 **v0.4.0**（更新于 2026-12-30），共 **971 条规则**：广告法词库 **832 条** + 平台规则 **139 条**。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。规则条数较 v0.3.0 未变，v0.4.0 新增文本归一化与第三方许可声明。
 
 | 类目 | 规则数 | 正则 | 替换建议 | 典型示例 |
 | --- | ---: | ---: | ---: | --- |
@@ -225,18 +247,21 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 本地开发与校验：
 
 ```bash
-python tools/build.py                        # 校验词库并把数据/引擎/平台规则同步到 index.html 与 extension/
+python tools/build.py                        # 校验词库并同步 index.html 与 extension/（含内嵌 opencc-js、vendor 副本与许可证）
 python tools/build.py --check                # 只校验 + 检查同步（CI 用）
-python -m unittest discover -s tests -v      # 运行 42 个 Python 单元测试
-node --test tests/engine.test.mjs            # 运行 20 个 Node 引擎测试
+node tools/gen_t2s.mjs --check               # 检查 data/t2s.json 与 opencc-js 生成结果是否同步（CI 用）
+python -m unittest discover -s tests -v      # 运行 49 个 Python 单元测试
+node --test tests/engine.test.mjs            # 运行 26 个 Node 引擎测试
+npm ci && npm run test:browser               # 浏览器冒烟测试（Playwright 仅开发依赖，需先 npx playwright install chromium 或本机 Edge/Chrome）
 ```
 
-> 修改 `data/words.json`、`data/platforms.json`、`src/engine.js` 后必须运行 `python tools/build.py`，它会同步 `index.html`、`extension/engine.js`、`extension/data.js`、`extension/platforms.js` 并校验 `extension/manifest.json` 版本号与词库一致。
+> 修改 `data/words.json`、`data/platforms.json`、`src/engine.js` 后必须运行 `python tools/build.py`，它会同步 `index.html`、`extension/engine.js`、`extension/data.js`、`extension/platforms.js`、`extension/vendor/opencc-js/` 并校验 `extension/manifest.json` 版本号、内容脚本顺序与许可证文件齐全。升级 `vendor/opencc-js/` 后需运行 `node tools/gen_t2s.mjs` 重新生成 `data/t2s.json`。
 
 ## 更新日志
 
 见 [CHANGELOG.md](CHANGELOG.md)。
 
+- **v0.4.0**：文本归一化——引入并内置 `opencc-js`（MIT / Apache-2.0）做繁体、异体字转简体，配套全角字母数字/符号转半角（保留中文全角标点）；网页版、扩展、CLI 三端统一；命中位置映射回原文，改写捕获组按归一化文本展开；新增 `THIRD_PARTY_NOTICES.md`、`data/t2s.json`、`tools/gen_t2s.mjs`、`--no-normalize` 与 Playwright 浏览器冒烟测试。
 - **v0.3.0**：多平台规则包（10 个平台、139 条平台规则、33 项平台来源）；网页版/扩展/CLI 平台选择与平台报告；扩展站点自动识别。
 - **v0.2.0**：浏览器扩展；结构化证据链与误报反馈闭环；481 条替换建议、自动改写稿、Markdown 审稿报告。
 - **v0.1.0**：832 条词库、网页版、命令行版与 CI。
@@ -247,14 +272,16 @@ node --test tests/engine.test.mjs            # 运行 20 个 Node 引擎测试
 - [x] 证据链与误报反馈闭环（结构化来源、类目豁免、GitHub Issue 预填）
 - [x] 改写建议升级（替换建议、一键改写稿、Markdown 审稿报告）
 - [x] 多平台规则包（小红书、抖音、微信、微博、B站、知乎、快手、淘宝/天猫、京东、拼多多）
+- [x] 繁体、异体、全角/半角归一化（`opencc-js` + 全角映射，v0.4.0）
 - [ ] 支持导入自定义词库 / 行业模式（只显示相关类目）
 - [ ] 批量检测多个文件 / 目录，输出汇总报告
 - [ ] GitHub Action 发布前文案检查
 - [ ] 谐音、拆字、间隔符号等「绕过写法」识别
-- [ ] 繁体、全角/半角归一化
 - [ ] 词库版本化与逐条规则变更记录
 - [ ] 更多类目：酒类、母婴、招聘、医疗器械
 
 ## 许可
 
 [MIT](LICENSE) © 2026 ad-law-checker contributors
+
+本项目内置第三方组件与开发依赖的许可证与分发位置见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)：运行时依赖 `opencc-js`（`MIT AND Apache-2.0`，已内置于 `index.html` 与 `extension/vendor/opencc-js/`）；开发期依赖 `Playwright`（`Apache-2.0`，不随运行时产物分发）。

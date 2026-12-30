@@ -1,0 +1,8 @@
+opencc-js 1.4.2
+Source: https://github.com/nk2028/opencc-js
+Files copied without modification from the npm package `opencc-js@1.4.2`:
+- dist/umd/t2cn.js -> vendor/opencc-js/t2cn.js
+- LICENSE -> vendor/opencc-js/LICENSE
+- LICENSES/Apache-2.0.txt -> vendor/opencc-js/LICENSES/Apache-2.0.txt
+- THIRD_PARTY_LICENSES.md -> vendor/opencc-js/THIRD_PARTY_LICENSES.md
+License: MIT AND Apache-2.0 (dictionary data from opencc-data, Apache-2.0)

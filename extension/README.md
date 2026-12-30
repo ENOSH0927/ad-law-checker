@@ -1,6 +1,8 @@
 # 广告法违禁词检测器 · 浏览器扩展（Chrome / Edge）
 
-本地离线运行的 Manifest V3 扩展：在网页的输入框、文本域、可编辑区域旁实时检测广告法违禁词与 10 个主流平台规则，支持平台自动识别/手动切换、选中文字右键检测、命中明细、建议替换、平台标签、规则依据、改写稿和报告复制。**所有检测都在本地完成，文案不会上传到任何服务器。**
+本地离线运行的 Manifest V3 扩展：在网页的输入框、文本域、可编辑区域旁实时检测广告法违禁词与 10 个主流平台规则，支持平台自动识别/手动切换、繁简与全角归一化（如「全網最低價」「１００％」）、选中文字右键检测、命中明细、建议替换、平台标签、规则依据、改写稿和报告复制。**所有检测都在本地完成，文案不会上传到任何服务器。**
+
+> 扩展内置 `opencc-js@1.4.2`（`MIT AND Apache-2.0`）做繁简转换，许可证与来源见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 
 ## 安装（开发者模式加载已解压扩展）
 
@@ -40,7 +42,8 @@ extension/
 ├── engine.js          # 由 tools/build.py 从 src/engine.js 同步，请勿手改
 ├── data.js            # 由 tools/build.py 从 data/words.json 同步，请勿手改
 ├── platforms.js       # 由 tools/build.py 从 data/platforms.json 同步，请勿手改
+├── vendor/opencc-js/  # 由 tools/build.py 同步的 opencc-js 精简包（t2cn.js）与许可证，请勿手改
 └── icons/             # 16/32/48/128 图标
 ```
 
-修改 `data/words.json`、`data/platforms.json` 或 `src/engine.js` 后，在仓库根目录运行 `python tools/build.py` 同步生成文件，再在扩展管理页点击「重新加载」并刷新目标网页。
+修改 `data/words.json`、`data/platforms.json`、`src/engine.js` 或 `vendor/opencc-js/` 后，在仓库根目录运行 `python tools/build.py` 同步生成文件（若升级 opencc-js 还需运行 `node tools/gen_t2s.mjs` 更新 Python 命令行使用的 `data/t2s.json`），再在扩展管理页点击「重新加载」并刷新目标网页。

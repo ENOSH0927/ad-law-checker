@@ -12,6 +12,10 @@ desktop.ini
 .vscode/
 .idea/
 
+# Node 开发依赖（Playwright 仅用于浏览器测试，不随运行时产物分发）
+node_modules/
+test-results/
+
 # 本地临时文件
 *.log
 *.tmp

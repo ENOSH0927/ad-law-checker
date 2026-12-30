@@ -5,6 +5,8 @@
 1. data/words.json        → index.html 内嵌数据块 + extension/data.js
 2. data/platforms.json    → index.html 内嵌平台规则块 + extension/platforms.js
 3. src/engine.js          → index.html 内嵌引擎块 + extension/engine.js
+4. vendor/opencc-js/      → index.html 内嵌繁简转换 + extension/vendor/opencc-js/（含许可证）
+   data/t2s.json 由 node tools/gen_t2s.mjs 生成，供 Python CLI 使用，这里只校验其结构。
 
 用法：
     python tools/build.py            # 校验 + 同步
@@ -22,17 +24,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "words.json"
 PLATFORM_PATH = ROOT / "data" / "platforms.json"
+T2S_PATH = ROOT / "data" / "t2s.json"
 ENGINE_PATH = ROOT / "src" / "engine.js"
 HTML_PATH = ROOT / "index.html"
 MANIFEST_PATH = ROOT / "extension" / "manifest.json"
 EXT_DATA_PATH = ROOT / "extension" / "data.js"
 EXT_PLATFORMS_PATH = ROOT / "extension" / "platforms.js"
 EXT_ENGINE_PATH = ROOT / "extension" / "engine.js"
+VENDOR_OPENCC_PATH = ROOT / "vendor" / "opencc-js" / "t2cn.js"
+EXT_VENDOR_OPENCC_DIR = ROOT / "extension" / "vendor" / "opencc-js"
+EXT_VENDOR_FILES = ("t2cn.js", "LICENSE", "THIRD_PARTY_LICENSES.md", "LICENSES/Apache-2.0.txt")
 
 DATA_START = "/* @adcheck-data:start */"
 DATA_END = "/* @adcheck-data:end */"
 PLATFORMS_START = "/* @adcheck-platforms:start */"
 PLATFORMS_END = "/* @adcheck-platforms:end */"
+OPENCC_START = "/* @adcheck-opencc:start */"
+OPENCC_END = "/* @adcheck-opencc:end */"
 ENGINE_START = "/* @adcheck-engine:start */"
 ENGINE_END = "/* @adcheck-engine:end */"
 
@@ -47,6 +55,49 @@ def load_data() -> dict:
 def load_platforms() -> dict:
     with PLATFORM_PATH.open(encoding="utf-8") as f:
         return json.load(f)
+
+
+def load_t2s() -> dict:
+    with T2S_PATH.open(encoding="utf-8") as f:
+        return json.load(f)
+
+
+def validate_t2s(payload: dict) -> list[str]:
+    errors: list[str] = []
+    meta = payload.get("meta", {})
+    table = payload.get("map", {})
+    if not isinstance(table, dict) or not table:
+        errors.append("data/t2s.json 缺少 map 映射表")
+        return errors
+    if meta.get("entry_count") != len(table):
+        errors.append(f"data/t2s.json meta.entry_count={meta.get('entry_count')} 与实际 {len(table)} 不一致")
+    if meta.get("source") != "opencc-js" or not meta.get("version") or not meta.get("license"):
+        errors.append("data/t2s.json meta 缺少 source/version/license 信息")
+    for key in ("藥", "國", "網", "價", "妝"):
+        if key not in table:
+            errors.append(f"data/t2s.json 缺少预期映射: {key}")
+            break
+    for k, v in table.items():
+        if not isinstance(k, str) or len(k) != 1 or not isinstance(v, str) or not v:
+            errors.append(f"data/t2s.json 映射项格式异常: {k!r} -> {v!r}")
+            break
+    return errors
+
+
+def validate_vendor() -> list[str]:
+    errors: list[str] = []
+    if not VENDOR_OPENCC_PATH.exists():
+        errors.append("缺少 vendor/opencc-js/t2cn.js")
+    else:
+        src = VENDOR_OPENCC_PATH.read_text(encoding="utf-8")
+        if "OpenCC" not in src or "Converter" not in src:
+            errors.append("vendor/opencc-js/t2cn.js 内容异常（未找到 OpenCC/Converter）")
+        if "</script" in src.lower() or "<!--" in src:
+            errors.append("vendor/opencc-js/t2cn.js 含有会破坏 index.html 内嵌的标签")
+    for rel in ("LICENSE", "THIRD_PARTY_LICENSES.md", "LICENSES/Apache-2.0.txt"):
+        if not (ROOT / "vendor" / "opencc-js" / rel).exists():
+            errors.append(f"缺少 vendor/opencc-js/{rel}")
+    return errors
 
 
 def validate(data: dict) -> list[str]:
@@ -149,9 +200,11 @@ def validate(data: dict) -> list[str]:
             scripts = []
             for cs in manifest.get("content_scripts", []):
                 scripts.extend(cs.get("js", []))
-            for required in ("engine.js", "data.js", "platforms.js", "content.js"):
-                if required not in scripts:
-                    errors.append(f"extension/manifest.json 的 content_scripts 缺少 {required}")
+            expected_scripts = ["vendor/opencc-js/t2cn.js", "engine.js", "data.js", "platforms.js", "content.js"]
+            if scripts != expected_scripts:
+                errors.append(
+                    f"extension/manifest.json 的 content_scripts 应为 {expected_scripts}，实际 {scripts}"
+                )
         except json.JSONDecodeError as exc:
             errors.append(f"extension/manifest.json 解析失败: {exc}")
     return errors
@@ -321,11 +374,12 @@ def expected_block(start: str, end: str, content: str) -> str:
     return f"{start}\n{content}\n{end}"
 
 
-def render_html(html: str, data: dict, engine_src: str, pdata: dict) -> str:
+def render_html(html: str, data: dict, engine_src: str, pdata: dict, opencc_src: str) -> str:
     out = html
     for start, end, content in (
         (DATA_START, DATA_END, payload(data, "ADCHECK_DATA")),
         (PLATFORMS_START, PLATFORMS_END, payload(pdata, "ADCHECK_PLATFORMS")),
+        (OPENCC_START, OPENCC_END, opencc_src.strip()),
         (ENGINE_START, ENGINE_END, engine_src.strip()),
     ):
         pat = block_pattern(start, end)
@@ -335,12 +389,18 @@ def render_html(html: str, data: dict, engine_src: str, pdata: dict) -> str:
     return out
 
 
-def expected_ext_files(data: dict, engine_src: str, pdata: dict) -> dict[Path, str]:
-    return {
+def expected_ext_files(data: dict, engine_src: str, pdata: dict, opencc_src: str) -> dict[Path, str]:
+    files = {
         EXT_DATA_PATH: GEN_NOTE + payload(data, "ADCHECK_DATA") + "\n",
         EXT_PLATFORMS_PATH: GEN_NOTE + payload(pdata, "ADCHECK_PLATFORMS") + "\n",
         EXT_ENGINE_PATH: GEN_NOTE + engine_src,
+        EXT_VENDOR_OPENCC_DIR / "t2cn.js": GEN_NOTE + opencc_src,
     }
+    for rel in EXT_VENDOR_FILES:
+        if rel == "t2cn.js":
+            continue
+        files[EXT_VENDOR_OPENCC_DIR / rel] = (ROOT / "vendor" / "opencc-js" / rel).read_text(encoding="utf-8")
+    return files
 
 
 def main() -> int:
@@ -350,7 +410,8 @@ def main() -> int:
 
     data = load_data()
     pdata = load_platforms()
-    errors = validate(data) + validate_platforms(data, pdata)
+    t2s = load_t2s()
+    errors = validate(data) + validate_platforms(data, pdata) + validate_t2s(t2s) + validate_vendor()
     if errors:
         print("✗ 校验失败：")
         for e in errors[:30]:
@@ -360,9 +421,10 @@ def main() -> int:
         return 1
 
     engine_src = ENGINE_PATH.read_text(encoding="utf-8")
+    opencc_src = VENDOR_OPENCC_PATH.read_text(encoding="utf-8")
     html = HTML_PATH.read_text(encoding="utf-8")
-    new_html = render_html(html, data, engine_src, pdata)
-    ext_files = expected_ext_files(data, engine_src, pdata)
+    new_html = render_html(html, data, engine_src, pdata, opencc_src)
+    ext_files = expected_ext_files(data, engine_src, pdata, opencc_src)
 
     if args.check:
         print(stats(data, pdata))

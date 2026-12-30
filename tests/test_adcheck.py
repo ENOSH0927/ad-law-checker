@@ -37,8 +37,8 @@ class LibraryTest(unittest.TestCase):
 
     def test_meta_and_counts(self) -> None:
         self.assertEqual(DATA["meta"]["rule_count"], len(self.rules))
-        self.assertEqual(DATA["meta"]["version"], "0.3.0")
-        self.assertEqual(PDATA["meta"]["version"], "0.3.0")
+        self.assertEqual(DATA["meta"]["version"], "0.4.0")
+        self.assertEqual(PDATA["meta"]["version"], "0.4.0")
         self.assertGreaterEqual(len(self.rules), 300, "词库至少应有 300 条规则")
         self.assertIn("不构成法律意见", DATA["meta"]["disclaimer"])
         self.assertTrue(DATA["meta"]["sources"])
@@ -128,8 +128,22 @@ class LibraryTest(unittest.TestCase):
         engine_src = (ROOT / "src" / "engine.js").read_text(encoding="utf-8")
         self.assertEqual((ext / "engine.js").read_text(encoding="utf-8").split("\n", 1)[1], engine_src)
         manifest = json.loads((ext / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.3.0")
-        self.assertEqual(manifest["content_scripts"][0]["js"], ["engine.js", "data.js", "platforms.js", "content.js"])
+        self.assertEqual(manifest["version"], "0.4.0")
+        self.assertEqual(
+            manifest["content_scripts"][0]["js"],
+            ["vendor/opencc-js/t2cn.js", "engine.js", "data.js", "platforms.js", "content.js"],
+        )
+        # opencc-js 已内嵌到 index.html，并在扩展 vendor 目录保留副本与许可证
+        html = HTML_PATH.read_text(encoding="utf-8")
+        self.assertIn("/* @adcheck-opencc:start */", html)
+        self.assertIn("globalThis:n||self).OpenCC", html)
+        ext_opencc = (ext / "vendor" / "opencc-js" / "t2cn.js").read_text(encoding="utf-8")
+        vendor_opencc = (ROOT / "vendor" / "opencc-js" / "t2cn.js").read_text(encoding="utf-8").strip()
+        self.assertTrue(ext_opencc.strip().endswith(vendor_opencc))
+        for rel in ("LICENSE", "THIRD_PARTY_LICENSES.md", "LICENSES/Apache-2.0.txt"):
+            self.assertTrue((ext / "vendor" / "opencc-js" / rel).exists(), rel)
+        popup = (ext / "popup.html").read_text(encoding="utf-8")
+        self.assertLess(popup.index('vendor/opencc-js/t2cn.js'), popup.index('src="engine.js"'))
 
 
 class PlatformLibraryTest(unittest.TestCase):
@@ -354,6 +368,105 @@ class EngineTest(unittest.TestCase):
         self.assertNotIn("7天见效", draft["text"])
 
 
+class NormalizationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.engine = adcheck.Engine.from_file(DATA_PATH, PLATFORMS_PATH)
+
+    def run_cli(self, argv: list[str]) -> tuple[int, str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = adcheck.main(argv)
+        return code, buf.getvalue()
+
+    def test_t2s_library_and_normalizer(self) -> None:
+        payload = json.loads((ROOT / "data" / "t2s.json").read_text(encoding="utf-8"))
+        self.assertEqual(payload["meta"]["source"], "opencc-js")
+        self.assertEqual(payload["meta"]["version"], "1.4.2")
+        self.assertEqual(payload["meta"]["entry_count"], len(payload["map"]))
+        self.assertGreaterEqual(len(payload["map"]), 3000)
+        self.assertEqual(payload["map"]["藥"], "药")
+        self.assertTrue(self.engine.normalizer is not None and self.engine.normalizer.has_t2s)
+        self.assertIn("opencc-js", self.engine.normalizer.method)
+        # 全角转半角只处理字母、数字与常见符号，保留中文全角标点
+        norm, starts, ends = self.engine.normalizer.normalize("你好，世界！１００％（活动）")
+        self.assertEqual(norm, "你好，世界！100%（活动）")
+        self.assertEqual(len(norm), len(starts))
+        self.assertEqual(len(norm), len(ends))
+
+    def test_traditional_and_fullwidth_hits_map_back_to_original(self) -> None:
+        text = "這款藥妝級配方，7天見效，全網最低價，１００％安全！"
+        ms = self.engine.find_matches(text)
+        by_matched = {m["matched_text"]: m for m in ms}
+        for norm_term in ("药妆", "7天见效", "全网最低价", "100%"):
+            self.assertIn(norm_term, by_matched, f"应归一化命中：{norm_term}")
+        for m in ms:
+            self.assertEqual(text[m["start"]: m["end"]], m["text"], "偏移必须落在原文上")
+            self.assertEqual(m["matched_text"], m["text"].translate(str.maketrans("藥妝見網價１００％", "药妆见网价100%")))
+            if m["text"] != m["matched_text"]:
+                self.assertTrue(m.get("normalized"))
+        self.assertEqual(by_matched["全网最低价"]["text"], "全網最低價")
+        self.assertEqual(by_matched["全网最低价"]["matched_text"], "全网最低价")
+        self.assertEqual(by_matched["100%"]["text"], "１００％")
+        self.assertEqual(by_matched["100%"]["matched_text"], "100%")
+        self.assertEqual(by_matched["7天见效"]["text"], "7天見效")
+        self.assertEqual(self.engine.normalizer.normalize("藥妝")[0], "药妆")
+
+    def test_traditional_rewrite_capture_group(self) -> None:
+        text = "原價５９９，今天現價１９９"
+        ms = self.engine.find_matches(text)
+        self.assertEqual(len(ms), 1)
+        self.assertEqual(ms[0]["rule"]["id"], "sale-042")
+        self.assertEqual(ms[0]["matched_text"], "原价599，今天现价199")
+        draft = self.engine.build_rewrite(text, ms)
+        self.assertEqual(draft["text"], "活动价 199 元（优惠真实、规则清晰）")
+        self.assertEqual(draft["replaced"], 1)
+        self.assertEqual(draft["unresolved"], 0)
+        code, out = self.run_cli([text, "--rewrite", "--no-color"])
+        self.assertEqual(code, 0)
+        self.assertIn("活动价 199 元（优惠真实、规则清晰）", out)
+        self.assertNotIn("$1", out)
+
+    def test_traditional_platform_rules(self) -> None:
+        text = "看我主頁，加我微信領福利"
+        ms = self.engine.find_platform_matches(text, platforms=["xiaohongshu"])
+        ids = {m["rule"]["id"] for m in ms}
+        self.assertIn("xhs-001", ids)
+        for m in ms:
+            self.assertEqual(text[m["start"]: m["end"]], m["text"])
+        xhs001 = next(m for m in ms if m["rule"]["id"] == "xhs-001")
+        self.assertEqual(xhs001["text"], "看我主頁")
+        self.assertEqual(xhs001["matched_text"], "看我主页")
+
+    def test_fullwidth_wechat_id_pattern(self) -> None:
+        ms = self.engine.find_platform_matches("ＶＸ：ａｂｃｄ１２３４", platforms=["douyin"])
+        self.assertTrue(any(m["rule"]["id"] == "dy-013" for m in ms), [m["rule"]["id"] for m in ms])
+
+    def test_comma_is_preserved_for_regex_context(self) -> None:
+        text = "项目距地铁站步行5分钟，20分钟直达市中心，年升值20%。"
+        terms = [m["text"] for m in self.engine.find_matches(text)]
+        self.assertIn("距地铁站步行5分钟", terms)
+        self.assertIn("20分钟直达", terms)
+        self.assertIn("年升值20%", terms)
+        self.assertNotIn("距地铁站步行5分钟，20分钟", terms)
+
+    def test_no_normalize_switch(self) -> None:
+        raw = adcheck.Engine(DATA, PDATA, normalize=False)
+        self.assertIsNone(raw.normalizer)
+        self.assertEqual([m["text"] for m in raw.find_matches("全網最低價")], [])
+        code, out = self.run_cli(["全網最低價", "--format", "json", "--no-platform", "--no-normalize"])
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertFalse(payload["normalization"]["enabled"])
+        self.assertNotIn("全网最低价", {m["term"] for m in payload["matches"]})
+        code, out = self.run_cli(["全網最低價", "--format", "json", "--no-platform"])
+        payload = json.loads(out)
+        self.assertTrue(payload["normalization"]["enabled"])
+        self.assertIn("全网最低价", {m["term"] for m in payload["matches"]})
+        hit = next(m for m in payload["matches"] if m["term"] == "全网最低价")
+        self.assertEqual(hit["text"], "全網最低價")
+        self.assertEqual(hit["normalized_text"], "全网最低价")
+
+
 class PlatformCliTest(unittest.TestCase):
     def run_cli(self, argv: list[str]) -> tuple[int, str]:
         buf = io.StringIO()
@@ -488,7 +601,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("absolute", out)
         code, out = self.run_cli(["--version"])
         self.assertEqual(code, 0)
-        self.assertIn("v0.3.0", out)
+        self.assertIn("v0.4.0", out)
         self.assertIn("10 个平台", out)
 
     def test_no_input_returns_usage_error(self) -> None:

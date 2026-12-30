@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""广告法违禁词检测器 · 命令行版（纯 Python 标准库，零依赖，不联网）。
+"""广告法违禁词检测器 · 命令行版（纯 Python 标准库，不联网；繁简映射表随仓库分发）。
 
 用法示例：
     python cli/adcheck.py "这款面霜全网最好用，7天见效！"
@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "words.json"
 DEFAULT_PLATFORMS = ROOT / "data" / "platforms.json"
+DEFAULT_T2S = ROOT / "data" / "t2s.json"
 
 LEVEL_WEIGHT = {"high": 3, "medium": 2, "low": 1}
 LEVEL_COLOR = {"high": "\x1b[1;97;41m", "medium": "\x1b[1;30;43m", "low": "\x1b[1;30;46m"}
@@ -46,16 +47,84 @@ def enable_windows_ansi() -> None:
         pass
 
 
-class Engine:
-    """加载词库并执行匹配。规则与网页版保持一致（法源规则 + v0.3 平台规则）。"""
+# 全角字母 / 数字 / 常见符号 → 半角；保留中文全角标点（，。！？：；（）等），避免改变正则规则的排除语境
+FULLWIDTH_MAP = {
+    "％": "%", "＋": "+", "－": "-", "．": ".", "／": "/",
+    "＝": "=", "＄": "$", "＆": "&", "＜": "<", "＞": ">",
+    "＠": "@", "＿": "_", "　": " ",
+}
 
-    def __init__(self, data: dict, platform_data: dict | None = None):
+
+def normalize_width_char(ch: str) -> str:
+    cp = ord(ch)
+    if 0xFF10 <= cp <= 0xFF19 or 0xFF21 <= cp <= 0xFF3A or 0xFF41 <= cp <= 0xFF5A:
+        return chr(cp - 0xFEE0)
+    return FULLWIDTH_MAP.get(ch, ch)
+
+
+class TextNormalizer:
+    """文本归一化：繁体/异体字 → 简体（data/t2s.json，由 opencc-js 生成）+ 全角字母数字/符号 → 半角。
+
+    只使用 Python 标准库，不引入第三方包。返回归一化文本以及每个字符对应的原文起止下标，
+    用于把匹配位置映射回原文（高亮、改写稿都基于原文下标）。
+    """
+
+    def __init__(self, map_path: Path | None = None, enabled: bool = True):
+        self.enabled = bool(enabled)
+        self.t2s: dict[str, str] = {}
+        self.has_t2s = False
+        if not self.enabled:
+            return
+        path = map_path or DEFAULT_T2S
+        try:
+            with open(path, encoding="utf-8") as f:
+                payload = json.load(f)
+            data = payload.get("map", {})
+            if isinstance(data, dict):
+                self.t2s = {str(k): str(v) for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
+                self.has_t2s = bool(self.t2s)
+        except (OSError, json.JSONDecodeError):
+            self.t2s = {}
+
+    @property
+    def method(self) -> str:
+        if self.has_t2s:
+            return "opencc-js 繁简单字表 + 全角转半角"
+        return "全角转半角归一化"
+
+    def normalize(self, text: str) -> tuple[str, list[int], list[int]]:
+        if not self.enabled:
+            return text, list(range(len(text))), list(range(1, len(text) + 1))
+        out: list[str] = []
+        starts: list[int] = []
+        ends: list[int] = []
+        table = self.t2s
+        for i, ch in enumerate(text):
+            mapped = normalize_width_char(table.get(ch, ch))
+            for c in mapped:
+                out.append(c)
+                starts.append(i)
+                ends.append(i + 1)
+        return "".join(out), starts, ends
+
+
+class Engine:
+    """加载词库并执行匹配。规则与网页版保持一致（法源规则 + v0.3 平台规则 + v0.4 文本归一化）。"""
+
+    def __init__(
+        self,
+        data: dict,
+        platform_data: dict | None = None,
+        normalize: bool = True,
+        t2s_path: Path | None = None,
+    ):
         self.meta = data.get("meta", {})
         self.levels = {l["id"]: l for l in data.get("levels", [])}
         self.categories = {c["id"]: c for c in data.get("categories", [])}
         self.rules = data.get("rules", [])
         self.compiled = self._compile(self.rules)
         self.by_id = {r["id"]: r for r in self.rules}
+        self.normalizer = TextNormalizer(t2s_path, enabled=normalize) if normalize else None
 
         platform_data = platform_data or {}
         self.platform_meta = platform_data.get("meta", {})
@@ -82,14 +151,20 @@ class Engine:
         return compiled
 
     @classmethod
-    def from_file(cls, path: Path, platform_path: Path | None = None) -> "Engine":
+    def from_file(
+        cls,
+        path: Path,
+        platform_path: Path | None = None,
+        normalize: bool = True,
+        t2s_path: Path | None = None,
+    ) -> "Engine":
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
         pdata = None
         if platform_path is not None and platform_path.exists():
             with open(platform_path, encoding="utf-8") as f:
                 pdata = json.load(f)
-        return cls(data, pdata)
+        return cls(data, pdata, normalize=normalize, t2s_path=t2s_path)
 
     def category_of(self, rule: dict) -> dict:
         return self.categories.get(rule["category"]) or self.platform_categories.get(rule["category"]) or {}
@@ -137,7 +212,7 @@ class Engine:
                 plain = text[pos: m["start"]]
                 segments.append({"kind": "plain", "text": plain})
                 out.append(plain)
-            rw = self.expand_rewrite(m["rule"], m["text"])
+            rw = self.expand_rewrite(m["rule"], m.get("matched_text") or m["text"])
             if rw:
                 segments.append({"kind": "replaced", "text": rw, "original": m["text"], "rule_id": m["rule"]["id"]})
                 out.append(rw)
@@ -190,9 +265,16 @@ class Engine:
     ) -> list[dict]:
         if not text:
             return []
+        use_norm = self.normalizer is not None and self.normalizer.enabled
+        if use_norm:
+            scan_text, starts, ends = self.normalizer.normalize(text)
+        else:
+            scan_text, starts, ends = text, None, None
+        if not scan_text:
+            return []
         min_w = LEVEL_WEIGHT[min_level]
         cat_set = set(categories) if categories else None
-        lower_text = text.lower()
+        lower_text = scan_text.lower()
         candidates = []
 
         for item in compiled:
@@ -217,7 +299,7 @@ class Engine:
                     )
                     start = idx + len(term)
             else:
-                for m in item["regex"].finditer(text):
+                for m in item["regex"].finditer(scan_text):
                     if m.end() == m.start():
                         continue
                     candidates.append(
@@ -229,7 +311,7 @@ class Engine:
         for cand in candidates:
             ex = cand["exclude"]
             if ex is not None:
-                ctx = text[max(0, cand["start"] - 10): min(len(text), cand["end"] + 12)]
+                ctx = scan_text[max(0, cand["start"] - 10): min(len(scan_text), cand["end"] + 12)]
                 if ex.search(ctx):
                     continue
             kept.append(cand)
@@ -249,7 +331,14 @@ class Engine:
 
         chosen.sort(key=lambda c: c["start"])
         for m in chosen:
+            ns, ne = m["start"], m["end"]
+            matched = scan_text[ns:ne]
+            if starts is not None and ends is not None:
+                m["start"], m["end"] = starts[ns], ends[ne - 1]
             m["text"] = text[m["start"]: m["end"]]
+            m["matched_text"] = matched
+            if matched != m["text"]:
+                m["normalized"] = True
         return chosen
 
     def find_matches(self, text: str, min_level: str = "low", categories: list[str] | None = None) -> list[dict]:
@@ -313,7 +402,13 @@ def group_matches(matches: list[dict], engine: Engine) -> list[dict]:
     for idx, m in enumerate(matches):
         rid = m["rule"]["id"]
         if rid not in groups:
-            groups[rid] = {"rule": m["rule"], "count": 0, "first_index": idx, "first_text": m["text"]}
+            groups[rid] = {
+                "rule": m["rule"],
+                "count": 0,
+                "first_index": idx,
+                "first_text": m["text"],
+                "first_matched": m.get("matched_text", m["text"]),
+            }
         groups[rid]["count"] += 1
     grouped = list(groups.values())
     grouped.sort(key=lambda g: (-LEVEL_WEIGHT[g["rule"]["level"]], g["first_index"]))
@@ -338,7 +433,7 @@ def _format_group_lines(
         lines.append(f"{badge} {bold}{r['term']}{reset}  ·  {cat.get('name', r['category'])}  ×{g['count']}{suffix}")
         if r.get("pattern"):
             lines.append(f"       命中示例：{g['first_text']}")
-        rw = engine.expand_rewrite(r, g["first_text"])
+        rw = engine.expand_rewrite(r, g.get("first_matched") or g["first_text"])
         if rw:
             lines.append(f"       建议替换：{rw}")
         lines.append(f"       改写建议：{engine.advice_of(r)}")
@@ -375,7 +470,8 @@ def format_text(
     if has_platform:
         count = len(platforms_checked) if platforms_checked is not None else len(engine.platforms)
         platform_note = f" · 平台规则 {count} 个"
-    lines = [f"{bold}广告法违禁词检测器{reset} v{meta.get('version', '?')}{platform_note} · 本地运行，文案不上传", ""]
+    norm_note = f" · {engine.normalizer.method}" if engine.normalizer is not None and engine.normalizer.enabled else ""
+    lines = [f"{bold}广告法违禁词检测器{reset} v{meta.get('version', '?')}{platform_note}{norm_note} · 本地运行，文案不上传", ""]
 
     if show_preview and text.strip():
         preview_text = text.strip() if text.strip() == text else text
@@ -463,13 +559,15 @@ def _json_matches(matches: list[dict], engine: Engine, scope: str) -> list[dict]
             "level_name": engine.levels[rule["level"]]["name"],
             "advice": engine.advice_of(rule),
             "basis": engine.basis_of(rule),
-            "rewrite": engine.expand_rewrite(rule, m["text"]),
+            "rewrite": engine.expand_rewrite(rule, m.get("matched_text") or m["text"]),
             "exemption": cat.get("exemption", ""),
             "sources": [
                 {"id": src.get("id"), "short": src.get("short"), "name": src.get("name"), "url": src.get("url")}
                 for src in engine.sources_for_rule(rule)
             ],
         }
+        if m.get("normalized"):
+            item["normalized_text"] = m.get("matched_text", m["text"])
         if scope == "platform":
             item["platforms"] = [p.get("id") for p in engine.platforms_of(rule)]
             item["platform_names"] = [p.get("name") for p in engine.platforms_of(rule)]
@@ -490,6 +588,10 @@ def format_json(
     payload = {
         "tool": {"name": meta.get("name"), "version": meta.get("version"), "repo": meta.get("repo")},
         "input": {"chars": len(text)},
+        "normalization": {
+            "enabled": bool(engine.normalizer is not None and engine.normalizer.enabled),
+            "method": engine.normalizer.method if engine.normalizer is not None and engine.normalizer.enabled else "",
+        },
         "summary": s,
         "matches": _json_matches(matches, engine, "national"),
         "rewrite": {
@@ -569,7 +671,7 @@ def format_md(
         lines.append("|---|---|---|---|---|---|---|")
         for g in groups:
             r = g["rule"]
-            rw = engine.expand_rewrite(r, g["first_text"])
+            rw = engine.expand_rewrite(r, g.get("first_matched") or g["first_text"])
             cat = engine.category_of(r)
             lines.append(
                 "| "
@@ -610,7 +712,7 @@ def format_md(
             lines.append("|---|---|---|---|---|---|---|---|")
             for g in pgroups:
                 r = g["rule"]
-                rw = engine.expand_rewrite(r, g["first_text"])
+                rw = engine.expand_rewrite(r, g.get("first_matched") or g["first_text"])
                 cat = engine.category_of(r)
                 plats = " / ".join(str(p.get("name", p.get("id"))) for p in engine.platforms_of(r))
                 lines.append(
@@ -691,6 +793,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--platform", action="append", metavar="ID",
                         help="仅检测指定平台的平台规则，可重复或用逗号分隔；all 表示全部（默认）；none 表示不检测平台规则")
     parser.add_argument("--no-platform", action="store_true", help="跳过平台规则，仅检测广告法违禁词")
+    parser.add_argument("--no-normalize", action="store_true", help="关闭繁简与全半角归一化，按原始文本严格匹配")
     parser.add_argument("--list-categories", action="store_true", help="列出全部类目 id 及词条数量后退出")
     parser.add_argument("--list-platforms", action="store_true", help="列出全部平台 id、名称与规则数量后退出")
     parser.add_argument("--version", action="store_true", help="显示版本号后退出")
@@ -713,7 +816,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_platform:
         platform_path = None
     try:
-        engine = Engine.from_file(data_path, platform_path)
+        engine = Engine.from_file(data_path, platform_path, normalize=not args.no_normalize)
     except FileNotFoundError:
         print(f"✗ 找不到词库文件：{data_path}", file=sys.stderr)
         return 3

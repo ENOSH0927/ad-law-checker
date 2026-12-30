@@ -12,9 +12,33 @@
   var LEVEL_ORDER = ['high', 'medium', 'low'];
   var REPO_URL = 'https://github.com/ENOSH0927/ad-law-checker';
 
-  function create(data, platformData) {
+  function create(data, platformData, options) {
     if (!data || !Array.isArray(data.rules)) throw new Error('词库数据格式不正确');
+    options = options || {};
     var meta = data.meta || {};
+
+    // ---------- 文本归一化（v0.4：繁简 / 异体 / 全角 → 扫描归一化文本，结果映射回原文） ----------
+    // 浏览器端 / 扩展加载 vendor/opencc-js/t2cn.js 后全局存在 OpenCC；Node 调用方可通过
+    // options.opencc 传入，或用 options.convert 直接传入自定义转换函数；options.normalize=false 可关闭。
+    var normalizationEnabled = options.normalize !== false;
+    var converter = null;
+    var normalizerName = '';
+    if (normalizationEnabled) {
+      if (typeof options.convert === 'function') {
+        converter = options.convert;
+        normalizerName = options.normalizerName || '自定义归一化 + 全角转半角';
+      } else {
+        var oc = options.opencc;
+        if (!oc && typeof globalThis !== 'undefined' && globalThis.OpenCC) oc = globalThis.OpenCC;
+        if (oc && typeof oc.Converter === 'function') {
+          try {
+            converter = oc.Converter({ from: 't', to: 'cn' });
+            normalizerName = 'opencc-js 繁简转换 + 全角转半角';
+          } catch (err) { converter = null; }
+        }
+      }
+      if (!normalizerName) normalizerName = '全角转半角归一化';
+    }
     var levels = data.levels || [];
     var categories = data.categories || [];
     var rules = data.rules || [];
@@ -57,10 +81,87 @@
       };
     });
 
+    // 全角字母 / 数字 / 常见符号 → 半角；保留中文全角标点（，。！？：；（）等），避免改变正则规则的排除语境
+    var FULLWIDTH_MAP = {
+      '\uFF05': '%', '\uFF0B': '+', '\uFF0D': '-', '\uFF0E': '.', '\uFF0F': '/',
+      '\uFF1D': '=', '\uFF04': '$', '\uFF06': '&', '\uFF1C': '<', '\uFF1E': '>',
+      '\uFF20': '@', '\uFF3F': '_', '\u3000': ' '
+    };
+    function normalizeWidthChar(c) {
+      if (!c) return c;
+      var cp = c.charCodeAt(0);
+      if ((cp >= 0xFF10 && cp <= 0xFF19) || (cp >= 0xFF21 && cp <= 0xFF3A) || (cp >= 0xFF41 && cp <= 0xFF5A)) {
+        return String.fromCharCode(cp - 0xFEE0);
+      }
+      if (Object.prototype.hasOwnProperty.call(FULLWIDTH_MAP, c)) return FULLWIDTH_MAP[c];
+      return c;
+    }
+
+    // ---------- 文本归一化 ----------
+    // 返回 { text, startMap, endMap }：text 为归一化后的扫描文本；startMap/endMap 以 UTF-16 码元为单位，
+    // 把归一化文本中的位置映射回原文位置（例如「全網最低價」→「全网最低价」、「１００％」→「100%」）。
+    function normalizeText(text) {
+      text = String(text || '');
+      if (!text) return { text: '', startMap: null, endMap: null };
+      var orig = Array.from(text);
+      var n = orig.length;
+      var origStart = new Array(n), origEnd = new Array(n);
+      var pos = 0, i, k;
+      for (i = 0; i < n; i++) { origStart[i] = pos; pos += orig[i].length; origEnd[i] = pos; }
+
+      var simp;
+      if (converter) {
+        var converted = null;
+        try { converted = converter(text); } catch (err) { converted = null; }
+        if (converted == null || converted === text) {
+          simp = orig;
+        } else {
+          var conv = Array.from(converted);
+          if (conv.length === n) {
+            simp = conv;
+          } else {
+            // 极少数情况下整段转换改变了码点数量（如异体字 ↔ 扩展区汉字）：退回逐字转换，保证位置映射稳定
+            simp = new Array(n);
+            for (i = 0; i < n; i++) {
+              var one;
+              try { one = converter(orig[i]); } catch (err) { one = orig[i]; }
+              var oneChars = Array.from(one || '');
+              simp[i] = oneChars.length === 1 ? oneChars[0] : orig[i];
+            }
+          }
+        }
+      } else {
+        simp = orig;
+      }
+
+      var out = '';
+      var startMap = [], endMap = [];
+      for (i = 0; i < n; i++) {
+        var c = simp[i];
+        var nf = normalizeWidthChar(c);
+        if (!nf) nf = c;
+        out += nf;
+        for (k = 0; k < nf.length; k++) { startMap.push(origStart[i]); endMap.push(origEnd[i]); }
+      }
+      return { text: out, startMap: startMap, endMap: endMap };
+    }
+
+    var normCacheRaw = null, normCacheVal = null;
+    function getNormalized(text) {
+      if (normCacheRaw === text && normCacheVal) return normCacheVal;
+      normCacheRaw = text;
+      normCacheVal = normalizeText(text);
+      return normCacheVal;
+    }
+
     // ---------- 核心匹配引擎（与 cli/adcheck.py 保持一致） ----------
     function scan(text, opts, list) {
       opts = opts || {};
       if (!text) return [];
+      var useNorm = normalizationEnabled && opts.normalize !== false;
+      var norm = useNorm ? getNormalized(text) : null;
+      var scanText = norm ? norm.text : text;
+      if (!scanText) return [];
       var minWeight = LEVEL_WEIGHT[opts.minLevel || 'low'] || 1;
       var catSet = null;
       if (opts.categories && opts.categories.length) {
@@ -72,7 +173,7 @@
         platformSet = {};
         opts.platforms.forEach(function (p) { platformSet[p] = true; });
       }
-      var lowerText = text.toLowerCase();
+      var lowerText = scanText.toLowerCase();
       var candidates = [];
       var i, c, idx, from, m, re;
 
@@ -96,7 +197,7 @@
           }
         } else {
           re = new RegExp(c.re.source, c.re.flags);
-          while ((m = re.exec(text)) !== null) {
+          while ((m = re.exec(scanText)) !== null) {
             if (m[0].length === 0) { re.lastIndex++; continue; }
             candidates.push({ start: m.index, end: m.index + m[0].length, rule: c.rule, excludeRe: c.excludeRe });
           }
@@ -108,7 +209,7 @@
       for (i = 0; i < candidates.length; i++) {
         var cand = candidates[i];
         if (cand.excludeRe) {
-          var ctx = text.slice(Math.max(0, cand.start - 10), Math.min(text.length, cand.end + 12));
+          var ctx = scanText.slice(Math.max(0, cand.start - 10), Math.min(scanText.length, cand.end + 12));
           if (cand.excludeRe.test(ctx)) continue;
         }
         kept.push(cand);
@@ -132,7 +233,14 @@
         if (!overlap) chosen.push(item);
       }
       chosen.sort(function (a, b) { return a.start - b.start; });
-      chosen.forEach(function (h) { h.text = text.slice(h.start, h.end); });
+      chosen.forEach(function (h) {
+        var ns = h.start, ne = h.end;
+        var matched = scanText.slice(ns, ne);
+        if (norm) { h.start = norm.startMap[ns]; h.end = norm.endMap[ne - 1]; }
+        h.text = text.slice(h.start, h.end);
+        h.matchedText = matched;
+        if (matched !== h.text) h.normalized = true;
+      });
       return chosen;
     }
 
@@ -272,7 +380,7 @@
           segments.push({ kind: 'plain', text: plain });
           out += plain;
         }
-        var rw = expandRewrite(m.rule, m.text);
+        var rw = expandRewrite(m.rule, m.matchedText || m.text);
         if (rw) {
           segments.push({ kind: 'replaced', text: rw, original: m.text, rule: m.rule });
           out += rw;
@@ -306,7 +414,7 @@
       var groups = {};
       matches.forEach(function (m, idx) {
         var id = m.rule.id;
-        if (!groups[id]) groups[id] = { rule: m.rule, count: 0, firstIndex: idx, firstText: m.text, starts: [] };
+        if (!groups[id]) groups[id] = { rule: m.rule, count: 0, firstIndex: idx, firstText: m.text, firstMatched: m.matchedText || m.text, starts: [] };
         groups[id].count++;
         groups[id].starts.push(m.start);
       });
@@ -354,7 +462,7 @@
           var r = g.rule;
           lines.push('[' + levelOf(r).name + '] ' + r.term + ' · ' + categoryOf(r).name + ' ×' + g.count + '（' + r.id + '）');
           lines.push('  建议：' + adviceOf(r));
-          var rw = expandRewrite(r, g.firstText);
+          var rw = expandRewrite(r, g.firstMatched || g.firstText);
           if (rw) lines.push('  可替换为：' + rw);
           lines.push('  依据：' + basisOf(r));
           var srcs = sourcesForRule(r);
@@ -374,7 +482,7 @@
             lines.push('[平台规则·' + levelOf(r).name + '] ' + r.term + ' · ' + categoryOf(r).name + ' ×' + g.count + '（' + r.id + '）');
             if (plats) lines.push('  适用平台：' + plats);
             lines.push('  建议：' + adviceOf(r));
-            var rw = expandRewrite(r, g.firstText);
+            var rw = expandRewrite(r, g.firstMatched || g.firstText);
             if (rw) lines.push('  可替换为：' + rw);
             lines.push('  依据：' + basisOf(r));
             var srcs = sourcesForRule(r);
@@ -427,7 +535,7 @@
         lines.push('| --- | --- | --- | --- | --- | --- | --- |');
         groups.forEach(function (g) {
           var r = g.rule;
-          var rwText = expandRewrite(r, g.firstText);
+          var rwText = expandRewrite(r, g.firstMatched || g.firstText);
           lines.push('| ' + [
             levelOf(r).name,
             mdEscape(r.term),
@@ -460,7 +568,7 @@
           lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
           pGroups.forEach(function (g) {
             var r = g.rule;
-            var rwText = expandRewrite(r, g.firstText);
+            var rwText = expandRewrite(r, g.firstMatched || g.firstText);
             var plats = platformsOf(r).map(function (p) { return p.name; }).join(' / ');
             lines.push('| ' + [
               mdEscape(plats || '通用'),
@@ -548,6 +656,8 @@
       platformRules: platformRules,
       platformSources: platformSources,
       platformMeta: platformMeta,
+      normalize: function (text) { return getNormalized(String(text || '')).text; },
+      normalizer: { enabled: normalizationEnabled, opencc: !!converter, name: normalizerName },
       findMatches: findMatches,
       findPlatformMatches: findPlatformMatches,
       findAll: findAll,

@@ -12,15 +12,17 @@ const require = createRequire(import.meta.url);
 const ADCheckEngine = require(path.join(ROOT, 'src', 'engine.js'));
 const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'words.json'), 'utf8'));
 const PDATA = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'platforms.json'), 'utf8'));
+const OpenCC = require(path.join(ROOT, 'vendor', 'opencc-js', 't2cn.js'));
 const engine = ADCheckEngine.create(DATA, PDATA);
+const openEngine = ADCheckEngine.create(DATA, PDATA, { opencc: OpenCC });
 
 const DEMO = '姐妹们冲！这款「焕颜修护精华」是药妆级配方，纯天然植物萃取，7天见效，28天美白淡斑，还能根治痘痘、淡化痘印。\n' +
   '原价599，今天现价199，全网最低价，最后一天，错过再等一年！\n' +
   '无刺激、零添加，100%安全，闭眼入不踩雷～';
 
 test('词库与版本信息', () => {
-  assert.equal(engine.meta.version, '0.3.0');
-  assert.equal(PDATA.meta.version, '0.3.0');
+  assert.equal(engine.meta.version, '0.4.0');
+  assert.equal(PDATA.meta.version, '0.4.0');
   assert.equal(engine.rules.length, engine.meta.rule_count);
   assert.ok(engine.rules.filter((r) => r.rewrite).length >= 400);
   assert.ok(engine.categories.every((c) => Array.isArray(c.source_ids) && c.source_ids.length && c.exemption));
@@ -245,4 +247,81 @@ test('无命中时报告仍包含免责声明与未命中提示', () => {
   assert.ok(md.includes('未发现广告法命中词条'));
   assert.ok(md.includes('## 依据来源'));
   assert.ok(md.includes('## 免责声明'));
+});
+
+test('v0.4 未加载 opencc 时仍做全角转半角，并保留中文全角标点', () => {
+  assert.equal(engine.normalizer.enabled, true);
+  assert.equal(engine.normalizer.opencc, false);
+  assert.equal(engine.normalize('你好，世界！１００％（活动）'), '你好，世界！100%（活动）');
+  const ms = engine.findMatches('１００％安全');
+  const hit = ms.find((m) => m.text === '１００％');
+  assert.ok(hit, '全角 100% 应命中');
+  assert.equal(hit.matchedText, '100%');
+  assert.equal(hit.normalized, true);
+  assert.equal('１００％安全'.slice(hit.start, hit.end), '１００％');
+});
+
+test('v0.4 加载 opencc-js 后繁体/异体归一化并映射回原文', () => {
+  assert.equal(openEngine.normalizer.enabled, true);
+  assert.equal(openEngine.normalizer.opencc, true);
+  assert.equal(openEngine.normalize('全網最低價 １００％ 藥妝 7天見效'), '全网最低价 100% 药妆 7天见效');
+  const text = '這款藥妝級配方，7天見效，全網最低價，１００％安全！';
+  const ms = openEngine.findMatches(text);
+  const matched = new Set(ms.map((m) => m.matchedText));
+  for (const expected of ['药妆', '7天见效', '全网最低价', '100%']) {
+    assert.ok(matched.has(expected), `应归一化命中：${expected}`);
+  }
+  for (const m of ms) {
+    assert.equal(text.slice(m.start, m.end), m.text, 'start/end 必须落在原文上');
+    if (m.text !== m.matchedText) assert.equal(m.normalized, true);
+  }
+  const low = ms.find((m) => m.matchedText === '全网最低价');
+  assert.equal(low.text, '全網最低價');
+  assert.equal(low.start, 13);
+  assert.equal(low.end, 18);
+});
+
+test('v0.4 归一化保留全角逗号，不破坏正则排除语境', () => {
+  const text = '项目距地铁站步行5分钟，20分钟直达市中心，年升值20%。';
+  const terms = openEngine.findMatches(text).map((m) => m.text);
+  assert.ok(terms.includes('距地铁站步行5分钟'));
+  assert.ok(terms.includes('20分钟直达'));
+  assert.ok(terms.includes('年升值20%'));
+  assert.ok(!terms.includes('距地铁站步行5分钟，20分钟'));
+});
+
+test('v0.4 归一化下改写捕获组、平台规则与报告', () => {
+  const text = '原價５９９，今天現價１９９';
+  const ms = openEngine.findMatches(text);
+  assert.equal(ms.length, 1);
+  assert.equal(ms[0].rule.id, 'sale-042');
+  assert.equal(ms[0].matchedText, '原价599，今天现价199');
+  const rw = openEngine.buildRewrite(text, ms);
+  assert.equal(rw.text, '活动价 199 元（优惠真实、规则清晰）');
+  assert.equal(rw.replaced, 1);
+  assert.equal(rw.unresolved, 0);
+  assert.ok(openEngine.buildTextReport(text, ms).includes('活动价 199 元（优惠真实、规则清晰）'));
+  const all = openEngine.findAll('看我主頁，加我微信領福利', { platforms: ['xiaohongshu'] });
+  const main = all.find((m) => m.rule.id === 'xhs-001');
+  assert.ok(main, '繁体平台规则应命中');
+  assert.equal(main.scope, 'platform');
+  assert.equal(main.text, '看我主頁');
+  assert.equal(main.matchedText, '看我主页');
+  const md = openEngine.buildMarkdownReport('全網最低價', openEngine.findMatches('全網最低價'), {});
+  assert.ok(md.includes('优惠价'));
+});
+
+test('v0.4 全角微信号与微信号正则匹配', () => {
+  const ms = openEngine.findPlatformMatches('ＶＸ：ａｂｃｄ１２３４', { platforms: ['douyin'] });
+  assert.ok(ms.some((m) => m.rule.id === 'dy-013'), ms.map((m) => m.rule.id).join(','));
+});
+
+test('v0.4 normalize:false 可关闭归一化，且不依赖 OpenCC', () => {
+  const raw = ADCheckEngine.create(DATA, PDATA, { normalize: false, opencc: OpenCC });
+  assert.equal(raw.normalizer.enabled, false);
+  assert.equal(raw.findMatches('全網最低價').length, 0);
+  assert.equal(raw.findPlatformMatches('ＶＸ：ａｂｃｄ１２３４', { platforms: ['douyin'] }).length, 0);
+  const standalone = ADCheckEngine.create(DATA, PDATA);
+  assert.equal(standalone.normalizer.enabled, true);
+  assert.equal(standalone.normalizer.opencc, false);
 });

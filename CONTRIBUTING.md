@@ -93,19 +93,23 @@
 # 1. 校验词库并同步 index.html 与 extension/ 生成文件
 python tools/build.py
 
-# 2. 运行 Python 单元测试与 Node 引擎测试
+# 2. 校验繁简单字映射表与 opencc-js 同步（仅升级 vendor/opencc-js/ 后需要先运行 node tools/gen_t2s.mjs）
+node tools/gen_t2s.mjs --check
+
+# 3. 运行 Python 单元测试与 Node 引擎测试
 python -m unittest discover -s tests -v
 node --test tests/engine.test.mjs
 ```
 
-两者都通过后再提交 PR。`tools/build.py` 会重写以下自动生成文件，请一并提交：
+都通过后再提交 PR；改动网页版 / 扩展 / 归一化逻辑时，建议再运行一次浏览器冒烟测试（`npm ci && npx playwright install chromium && npm run test:browser`）。`tools/build.py` 会重写以下自动生成文件，请一并提交：
 
-- `index.html` 中的 `@adcheck-data`、`@adcheck-platforms` 与 `@adcheck-engine` 标记块；
+- `index.html` 中的 `@adcheck-opencc`、`@adcheck-data`、`@adcheck-platforms` 与 `@adcheck-engine` 标记块；
 - `extension/engine.js`（来自 `src/engine.js`）；
 - `extension/data.js`（来自 `data/words.json`）；
-- `extension/platforms.js`（来自 `data/platforms.json`）。
+- `extension/platforms.js`（来自 `data/platforms.json`）；
+- `extension/vendor/opencc-js/`（来自 `vendor/opencc-js/` 的 `t2cn.js` 副本与许可证文件）。
 
-只改匹配 / 改写 / 报告逻辑时，请修改唯一源文件 `src/engine.js`，不要手改 `index.html` 或 `extension/engine.js` 里的副本。
+只改匹配 / 改写 / 报告逻辑时，请修改唯一源文件 `src/engine.js`，不要手改 `index.html` 或 `extension/engine.js` 里的副本；`data/t2s.json` 由 `tools/gen_t2s.mjs` 生成，不要手改。第三方依赖准入原则：许可证合规（优先 MIT / Apache-2.0 / BSD 等宽松许可）、可离线自包含、保留 LICENSE / NOTICE 与来源，并同步更新 `THIRD_PARTY_NOTICES.md`。
 
 如果新增了典型匹配场景，欢迎在 `tests/test_adcheck.py` 或 `tests/engine.test.mjs` 里补一条用例。
 

@@ -2,6 +2,37 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.0] - 2026-12-30
+
+### 新增
+
+- **文本归一化（繁简 / 异体 / 全角）**：
+  - 引入并内置 `opencc-js@1.4.2`（`MIT AND Apache-2.0`，`t2cn` 精简构建，词组级繁简转换）用于网页版与浏览器扩展；`index.html` 仍为单文件离线自包含（由 `tools/build.py` 内嵌 `/* @adcheck-opencc:start */` 块），扩展在 `extension/vendor/opencc-js/` 保留副本与许可证，并在 `manifest.json` 的内容脚本与 `popup.html` 中先于 `engine.js` 加载。
+  - 全角转半角：只转换全角字母、数字与常见符号（`％＋－．／＝＄＆＜＞＠＿` 和全角空格），**保留中文全角标点**（`，。！？：；（）` 等），避免改变正则规则的排除语境（例如房地产「X 分钟直达」规则不会因逗号被转成半角而误吞下一句）。
+  - `src/engine.js`：`create(data, platformData, options)` 新增可选第三参数，支持 `options.opencc`、`options.convert`、`options.normalize=false`；命中结构新增 `matchedText`（归一化后的命中文本）与 `normalized: true`（原文与归一化文本不同时），`start / end / text` 仍映射回原文，保证高亮与改写稿基于原文位置；`buildRewrite` 的正则捕获组改用 `matchedText` 展开。
+  - 命令行：`cli/adcheck.py` 的 `TextNormalizer` 读取 `data/t2s.json`（由 `tools/gen_t2s.mjs` 从 `vendor/opencc-js/t2cn.js` 逐字生成的 3616 条繁简单字映射）+ 内置全角映射，**不引入任何第三方 Python 包**；新增 `--no-normalize`；JSON 输出新增顶层 `normalization` 与命中级 `normalized_text`。
+  - 网页版 / 扩展命中卡片新增「繁简/全角归一化后命中」提示；网页版输入区提示与扩展弹窗同步说明；Markdown / 纯文本报告与 JSON `rewrite` 字段在归一化命中下正确展开捕获组。
+- **许可与依赖治理**：
+  - 新增 `THIRD_PARTY_NOTICES.md`，列明运行时依赖 `opencc-js`（MIT + Apache-2.0 / opencc-data）与开发依赖 `Playwright`（Apache-2.0）的来源、许可证、仓库文件与分发位置。
+  - 新增 `vendor/opencc-js/`（原始 `t2cn.js`、`LICENSE`、`LICENSES/Apache-2.0.txt`、`THIRD_PARTY_LICENSES.md`、`VERSION.txt`）；`extension/vendor/opencc-js/` 由构建脚本同步并纳入校验。
+  - 新增开发依赖 `package.json` / `package-lock.json`：`playwright@1.66.1`（仅用于 `tests/browser-smoke.mjs`，不随运行时产物分发，`node_modules/` 已忽略）。
+- **构建、测试与 CI**：
+  - `tools/build.py` 新增 `/* @adcheck-opencc:start */…/* @adcheck-opencc:end */` 同步块、`data/t2s.json` 结构校验、`vendor/opencc-js/` 文件与许可证校验、扩展内容脚本顺序校验（`vendor/opencc-js/t2cn.js → engine.js → data.js → platforms.js → content.js`）。
+  - 新增 `tools/gen_t2s.mjs`（生成 / `--check` 校验 `data/t2s.json`）与 `tests/browser-smoke.mjs`（Playwright 验证网页版繁体/全角命中原始高亮与扩展弹窗加载 opencc；无 Playwright 浏览器时自动回退本机 Edge/Chrome）。
+  - Python 测试增至 **49 条**（新增 `NormalizationTest`：繁简/全角、原文位置映射、捕获组改写、平台繁体规则、全角微信号、逗号保留、`--no-normalize`、扩展 vendor 同步）；Node 测试增至 **26 条**（新增 6 条归一化测试）。
+  - CI 新增 `node tools/gen_t2s.mjs --check`、`extension/vendor/opencc-js/t2cn.js` 语法检查、Playwright 浏览器冒烟测试与繁体归一化 CLI 演示。
+
+### 变更
+
+- 版本升至 `0.4.0`（`data/words.json`、`data/platforms.json`、`extension/manifest.json` 同步）；规则仍为 **971 条**（广告法 832 + 平台规则 139），未改动词库内容。
+- README / 文档不再宣称「零依赖」：改为「网页版与扩展离线自包含、运行时仅内置 1 个第三方库 `opencc-js`；Python 命令行不依赖任何第三方 Python 包」。
+
+### 兼容性
+
+- 未加载 `opencc-js` 的 Node 调用方仍可正常使用引擎（自动只做全角转半角）；传入 `{ normalize: false }` 可完全恢复 v0.3 的原始文本匹配行为。
+- Python `Engine.__init__(data, platform_data=None, normalize=True, t2s_path=None)` 与 `Engine.from_file(path, platform_path=None, normalize=True, t2s_path=None)` 新增可选参数，旧调用方式保持兼容；`data/t2s.json` 缺失时自动退化为仅全角归一化。
+- 自定义平台规则 / 词库无需改动；若升级 `opencc-js`，需重新运行 `node tools/gen_t2s.mjs` 并同步构建产物。
+
 ## [0.3.0] - 2026-12-30
 
 ### 新增

@@ -313,8 +313,12 @@
     var shown = groups.slice(0, limit);
     var html = shown.map(function (g) {
       var r = g.rule;
-      var rw = engine.expandRewrite(r, g.firstText);
-      var sample = r.pattern ? '<div class="sample">正则规则 · 命中示例：<code>' + esc(g.firstText) + '</code></div>' : '';
+      var matched = g.firstMatched || g.firstText;
+      var rw = engine.expandRewrite(r, matched);
+      var sample = r.pattern ? '<div class="sample">正则规则 · 命中示例：<code>' + esc(matched) + '</code></div>' : '';
+      if (g.firstMatched && g.firstMatched !== g.firstText) {
+        sample += '<div class="sample">繁简/全角归一化后命中：<code>' + esc(g.firstMatched) + '</code></div>';
+      }
       var rwLine = rw ? '<p class="rw"><span class="label">建议替换</span>「<span class="v">' + esc(rw) + '</span>」</p>' : '';
       var srcs = engine.sourcesForRule(r);
       var srcHtml = '';
@@ -324,7 +328,7 @@
           return src.url ? '<a href="' + esc(safeHref(src.url)) + '" target="_blank" rel="noopener noreferrer">' + label + ' ↗</a>' : '<span>' + label + '</span>';
         }).join('') + '</div>';
       }
-      var fb = engine.buildIssueUrl(r, g.firstText, '浏览器扩展');
+      var fb = engine.buildIssueUrl(r, matched, '浏览器扩展');
       var platTag = platformTagText(r);
       var catText = (CAT_NAME[r.category] || r.category) + (platTag ? ' · 平台：' + platTag : '');
       return '' +

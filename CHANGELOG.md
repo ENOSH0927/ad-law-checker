@@ -2,6 +2,32 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.0] - 2026-12-30
+
+### 新增
+
+- **多平台规则包 `data/platforms.json`**：覆盖 10 个中国主流内容与电商平台——小红书、抖音、微信（公众号/视频号）、微博、哔哩哔哩、知乎、快手、淘宝/天猫、京东、拼多多。
+  - 共 **139 条平台规则**（含 17 条正则、139 条改写建议）、**9 个平台类目**（站外导流/私下交易、诱导互动/关注、虚假营销/虚构体验、商业推广未披露、刷量/低质营销、标题党/煽动误导、无资质专业推广、商品信息/交易违规、不良价值观/未成年人保护）、**33 项平台官方来源**（带发布机关、发布日期、URL 与要点）。
+  - 电商通用规则 `ec-*` 同时适用于淘宝/天猫、京东、拼多多；全平台通用规则 `all-001`（加微信/vx）适用于全部 10 个平台。
+- **共享引擎多平台能力（`src/engine.js`）**：`create(data, platformData)` 支持第二参数；新增 `findPlatformMatches`、`findAll`（合并广告法与平台命中并消解位置重叠，`scope: 'national' | 'platform'`）、`platformsOf`、`platformRulesFor`；`categoryOf / sourcesForRule / sourceById` 兼容平台规则；`buildTextReport / buildMarkdownReport` 支持平台命中表、平台改写稿、平台来源与平台免责声明。
+- **网页版**：新增「发布平台」选择条（全部平台 + 10 个平台）、结果范围筛选（全部 / 广告法 / 平台规则）、双范围词库浏览器（广告法词库 832 / 平台规则 139）、平台规则来源区与平台免责声明；命中卡片展示平台标签与「规则依据」；示例文案追加平台话术以演示 19 处合并命中。
+- **浏览器扩展**：内容脚本与弹窗均新增平台选择；在支持的平台站点自动识别当前平台（小红书/抖音/微信/微博/B站/知乎/快手/淘宝天猫/京东/拼多多），可手动切换；命中明细区分「法律依据 / 规则依据」，复制报告与 Markdown 下载包含平台规则明细、平台改写稿与平台来源。
+- **命令行版**：新增 `--platform`（可重复或逗号分隔，`all` / `none`）、`--no-platform`、`--platform-data PATH`、`--list-platforms`；文本/JSON/Markdown 输出新增平台摘要、平台标注预览、平台命中明细、平台改写稿、平台来源与平台免责声明；`--fail-on` 同时对广告法与平台命中生效；`--version` 显示 `v0.3.0 · 10 个平台`。
+- **构建与校验**：`tools/build.py` 新增平台数据校验（版本一致、平台/来源/类目/规则完整性、正则合法性、禁止 lookbehind、rewrite 单行、manifest 内容脚本须包含 `platforms.js`）并同步 `index.html` 与 `extension/platforms.js`。
+- **测试与文档**：Python 测试增至 42 条（平台 schema、按平台过滤、电商规则隔离、来源、改写自检、CLI 平台参数与报告），Node 测试增至 20 条（`findPlatformMatches / findAll / platformsOf / buildMarkdownReport` 平台参数等）；更新 README、extension/README、CONTRIBUTING、三张截图与 CI。
+
+### 变更
+
+- 版本升至 `0.3.0`；规则总数 **971 条**（广告法 832 + 平台规则 139），自动替换建议 620 条（481 + 139）。
+- 网页版、扩展弹窗和命令行默认检测「全部平台」；可按目标平台筛选，减少其他平台规则的无关提示。
+- 编辑/浏览器扩展加载清单 `content_scripts` 增加 `platforms.js`（顺序：`engine.js` → `data.js` → `platforms.js` → `content.js`）。
+
+### 兼容性
+
+- v0.2 国家广告法词库 `data/words.json` 规则结构与匹配结果保持不变，仅 `meta.version` 更新为 `0.3.0`。
+- `Engine.from_file(path)` 在 Python CLI 中不再自动推断同目录 `platforms.json`，由调用方显式传入（CLI 默认使用仓库内 `data/platforms.json`）。
+- 自定义平台规则文件需包含 `meta / levels / categories / platforms / sources / rules` 结构，且 `meta.version` 与广告法词库一致；没有 `platforms.json` 时引擎仍可仅检测广告法词库。
+
 ## [0.2.0] - 2026-12-30
 
 ### 新增

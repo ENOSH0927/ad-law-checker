@@ -12,9 +12,9 @@
 
 ## 如何新增或修改词条
 
-词库唯一数据源是 `data/words.json` 中的 `rules` 数组。网页版的内嵌数据由脚本生成，**不要直接改 `index.html` 里的数据块**。
+广告法词库的数据源是 `data/words.json` 中的 `rules` 数组；平台规则的数据源是 `data/platforms.json` 中的 `rules` 数组。网页版与扩展的内嵌数据由脚本生成，**不要直接改 `index.html`、`extension/data.js` 或 `extension/platforms.js` 里的数据块**。
 
-一条规则的结构：
+一条广告法规则的结构：
 
 ```json
 {
@@ -43,6 +43,30 @@
 | `advice` | 否 | 针对该词条的改写建议；省略时使用类目默认建议 |
 | `basis` | 否 | 针对该词条的法律依据；省略时使用类目默认依据 |
 | `rewrite` | 否 | 机器替换建议（单行文本）。字面规则直接写成替换后的短语；正则规则可用 `$1`…`$9` 引用捕获组（如 `sale-042` 的 `活动价 $1 元（优惠真实、规则清晰）`）。替换后的短语应尽量避免再次命中任何规则（`tests/engine.test.mjs` 会对字面词条自动校验） |
+
+### 平台规则（v0.3.0，`data/platforms.json`）
+
+平台规则结构与广告法规则类似，但用 `platforms` 数组替代单一类目不跨平台，并用自己的平台类目与来源：
+
+```json
+{
+  "id": "xhs-001",
+  "platforms": ["xiaohongshu"],
+  "category": "pdiversion",
+  "level": "high",
+  "term": "看我主页",
+  "basis": "《小红书蒲公英内容合作规范》：禁止以“看我主页、dd我、看我置顶”等话术引导站外导流。",
+  "source_ids": ["xhs-pgy-diversion"],
+  "rewrite": "欢迎通过小红书站内私信咨询"
+}
+```
+
+- `platforms`：必填，取值必须是 `platforms` 中的平台 ID（`xiaohongshu` / `douyin` / `wechat` / `weibo` / `bilibili` / `zhihu` / `kuaishou` / `taobao` / `jd` / `pdd`）；跨平台通用规则或电商通用规则可挂多个平台。
+- `category`：必填，平台类目 ID：`pdiversion`（站外导流/私下交易）、`pinduce`（诱导互动/关注）、`pfake`（虚假营销/虚构体验）、`punmarked`（商业推广未披露）、`pspam`（刷量/低质营销）、`ptitle`（标题党/煽动误导）、`pqual`（无资质专业推广）、`pecom`（商品信息/交易违规）、`pminor`（不良价值观/未成年人保护）。
+- `source_ids`：必填，引用 `data/platforms.json` 的 `sources` 中的 ID；每条平台规则必须有至少一条官方依据。
+- `basis` / `advice` / `pattern` / `exclude` / `rewrite`：含义同广告法规则；正则禁止 lookbehind，`rewrite` 必须单行，且字面规则的 `rewrite` 不应再次命中自身（测试自动校验）。
+- 新增平台来源时，在 `data/platforms.json` 的 `sources` 中补充 `{id, short, name, authority, published, url, note}`，并确保 `url` 为官方公开链接。
+- `data/platforms.json` 的 `meta.version` 必须与 `data/words.json` 的 `meta.version` 保持一致；`meta.platform_rule_count` 必须等于 `rules` 数量。
 
 ### 来源与类目豁免
 
@@ -76,9 +100,10 @@ node --test tests/engine.test.mjs
 
 两者都通过后再提交 PR。`tools/build.py` 会重写以下自动生成文件，请一并提交：
 
-- `index.html` 中的 `@adcheck-data` 与 `@adcheck-engine` 标记块；
+- `index.html` 中的 `@adcheck-data`、`@adcheck-platforms` 与 `@adcheck-engine` 标记块；
 - `extension/engine.js`（来自 `src/engine.js`）；
-- `extension/data.js`（来自 `data/words.json`）。
+- `extension/data.js`（来自 `data/words.json`）；
+- `extension/platforms.js`（来自 `data/platforms.json`）。
 
 只改匹配 / 改写 / 报告逻辑时，请修改唯一源文件 `src/engine.js`，不要手改 `index.html` 或 `extension/engine.js` 里的副本。
 

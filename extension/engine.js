@@ -13,7 +13,7 @@
   var LEVEL_ORDER = ['high', 'medium', 'low'];
   var REPO_URL = 'https://github.com/ENOSH0927/ad-law-checker';
 
-  function create(data) {
+  function create(data, platformData) {
     if (!data || !Array.isArray(data.rules)) throw new Error('词库数据格式不正确');
     var meta = data.meta || {};
     var levels = data.levels || [];
@@ -23,6 +23,18 @@
     levels.forEach(function (l) { levelMap[l.id] = l; });
     categories.forEach(function (c) { catMap[c.id] = c; });
     (meta.sources || []).forEach(function (s) { if (s && s.id) sourceMap[s.id] = s; });
+
+    // ---------- 平台规则数据（v0.3 可选） ----------
+    platformData = platformData || {};
+    var platformMeta = platformData.meta || {};
+    var platforms = platformData.platforms || [];
+    var platformCategories = platformData.categories || [];
+    var platformRules = platformData.rules || [];
+    var platformSources = platformData.sources || [];
+    var platformMap = {}, platformCatMap = {}, platformSourceMap = {};
+    platforms.forEach(function (p) { if (p && p.id) platformMap[p.id] = p; });
+    platformCategories.forEach(function (c) { if (c && c.id) platformCatMap[c.id] = c; });
+    platformSources.forEach(function (s) { if (s && s.id) platformSourceMap[s.id] = s; });
 
     // ---------- 预编译规则 ----------
     var compiled = rules.map(function (rule) {
@@ -35,9 +47,19 @@
         excludeRe: rule.exclude ? new RegExp(rule.exclude, 'i') : null
       };
     });
+    var pCompiled = platformRules.map(function (rule) {
+      var isRegex = !!rule.pattern;
+      return {
+        rule: rule,
+        isRegex: isRegex,
+        re: isRegex ? new RegExp(rule.pattern, 'gi') : null,
+        lower: isRegex ? '' : String(rule.term).toLowerCase(),
+        excludeRe: rule.exclude ? new RegExp(rule.exclude, 'i') : null
+      };
+    });
 
     // ---------- 核心匹配引擎（与 cli/adcheck.py 保持一致） ----------
-    function findMatches(text, opts) {
+    function scan(text, opts, list) {
       opts = opts || {};
       if (!text) return [];
       var minWeight = LEVEL_WEIGHT[opts.minLevel || 'low'] || 1;
@@ -46,14 +68,26 @@
         catSet = {};
         opts.categories.forEach(function (c) { catSet[c] = true; });
       }
+      var platformSet = null;
+      if (opts.platforms && opts.platforms.length) {
+        platformSet = {};
+        opts.platforms.forEach(function (p) { platformSet[p] = true; });
+      }
       var lowerText = text.toLowerCase();
       var candidates = [];
       var i, c, idx, from, m, re;
 
-      for (i = 0; i < compiled.length; i++) {
-        c = compiled[i];
+      for (i = 0; i < list.length; i++) {
+        c = list[i];
         if (LEVEL_WEIGHT[c.rule.level] < minWeight) continue;
         if (catSet && !catSet[c.rule.category]) continue;
+        if (platformSet && c.rule.platforms) {
+          var applies = false;
+          for (var pi = 0; pi < c.rule.platforms.length; pi++) {
+            if (platformSet[c.rule.platforms[pi]]) { applies = true; break; }
+          }
+          if (!applies) continue;
+        }
         if (!c.isRegex) {
           if (!c.lower) continue;
           from = 0;
@@ -103,6 +137,47 @@
       return chosen;
     }
 
+    function findMatches(text, opts) {
+      return scan(text, opts, compiled);
+    }
+
+    function findPlatformMatches(text, opts) {
+      if (!pCompiled.length) return [];
+      return scan(text, opts, pCompiled);
+    }
+
+    // 同时检测广告法规则与平台规则，并消解两类规则之间的位置重叠
+    function findAll(text, opts) {
+      var nat = findMatches(text, opts);
+      var plat = findPlatformMatches(text, opts);
+      nat.forEach(function (m) { m.scope = 'national'; });
+      plat.forEach(function (m) { m.scope = 'platform'; });
+      var all = nat.concat(plat);
+      if (!plat.length || !nat.length) {
+        return all.sort(function (a, b) { return a.start - b.start; });
+      }
+      var sorted = all.slice().sort(function (a, b) {
+        var la = a.end - a.start, lb = b.end - b.start;
+        if (lb !== la) return lb - la;
+        var wa = LEVEL_WEIGHT[a.rule.level], wb = LEVEL_WEIGHT[b.rule.level];
+        if (wb !== wa) return wb - wa;
+        if (a.start !== b.start) return a.start - b.start;
+        if (a.scope !== b.scope) return a.scope === 'national' ? -1 : 1;
+        return 0;
+      });
+      var chosen = [];
+      for (var i = 0; i < sorted.length; i++) {
+        var item = sorted[i];
+        var overlap = false;
+        for (var j = 0; j < chosen.length; j++) {
+          if (item.start < chosen[j].end && item.end > chosen[j].start) { overlap = true; break; }
+        }
+        if (!overlap) chosen.push(item);
+      }
+      chosen.sort(function (a, b) { return a.start - b.start; });
+      return chosen;
+    }
+
     function summarize(matches) {
       var byLevel = { high: 0, medium: 0, low: 0 };
       var byCategory = {};
@@ -123,7 +198,7 @@
 
     // ---------- 规则元信息 ----------
     function categoryOf(rule) {
-      return catMap[rule.category] || { id: rule.category, name: rule.category, advice: '', basis: '', source_ids: [] };
+      return catMap[rule.category] || platformCatMap[rule.category] || { id: rule.category, name: rule.category, advice: '', basis: '', source_ids: [] };
     }
     function levelOf(rule) {
       return levelMap[rule.level] || { id: rule.level, name: rule.level };
@@ -133,17 +208,34 @@
     function rewriteOf(rule) { return typeof rule.rewrite === 'string' ? rule.rewrite : ''; }
     function exemptionOf(rule) { return categoryOf(rule).exemption || ''; }
 
-    function sourceById(id) { return sourceMap[id] || null; }
+    function sourceById(id) { return sourceMap[id] || platformSourceMap[id] || null; }
 
     function sourcesForRule(rule) {
       var cat = categoryOf(rule);
-      var ids = cat.source_ids || [];
+      var ids = (rule.source_ids && rule.source_ids.length) ? rule.source_ids : (cat.source_ids || []);
       var out = [];
       ids.forEach(function (id) {
-        var s = sourceMap[id];
+        var s = sourceMap[id] || platformSourceMap[id];
         if (s) out.push(s);
       });
       return out;
+    }
+
+    function platformsOf(rule) {
+      var out = [];
+      (rule.platforms || []).forEach(function (id) {
+        if (platformMap[id]) out.push(platformMap[id]);
+      });
+      return out;
+    }
+
+    function platformRulesFor(platformIds) {
+      if (!platformIds || !platformIds.length) return platformRules.slice();
+      var set = {};
+      platformIds.forEach(function (id) { set[id] = true; });
+      return platformRules.filter(function (rule) {
+        return (rule.platforms || []).some(function (id) { return set[id]; });
+      });
     }
 
     // 支持 rewrite 模板中的 $1…$9（从正则规则命中文本里取捕获组）
@@ -244,15 +336,20 @@
     }
 
     // ---------- 纯文本报告（复制到聊天/文档） ----------
-    function buildTextReport(text, matches) {
+    function buildTextReport(text, matches, platformMatches) {
       var s = summarize(matches);
+      var hasPlatform = Array.isArray(platformMatches);
+      var ps = hasPlatform ? summarize(platformMatches) : null;
       var lines = [];
       lines.push('【广告法违禁词检测报告】');
-      lines.push('原文 ' + text.length + ' 字 · 命中 ' + s.total + ' 处（高风险 ' + s.byLevel.high + ' / 中风险 ' + s.byLevel.medium + ' / 提示 ' + s.byLevel.low + '）');
+      lines.push('原文 ' + text.length + ' 字 · 广告法命中 ' + s.total + ' 处（高风险 ' + s.byLevel.high + ' / 中风险 ' + s.byLevel.medium + ' / 提示 ' + s.byLevel.low + '）');
+      if (hasPlatform) {
+        lines.push('平台规则命中 ' + ps.total + ' 处（高风险 ' + ps.byLevel.high + ' / 中风险 ' + ps.byLevel.medium + ' / 提示 ' + ps.byLevel.low + '）');
+      }
       lines.push('');
       var groups = sortedGroups(matches);
       if (groups.length === 0) {
-        lines.push('未发现命中词条。');
+        lines.push('【广告法命中】未发现命中词条。');
       } else {
         groups.forEach(function (g) {
           var r = g.rule;
@@ -264,6 +361,27 @@
           var srcs = sourcesForRule(r);
           if (srcs.length) lines.push('  来源：' + srcs.map(function (x) { return x.short || x.name; }).join('、'));
         });
+      }
+      if (hasPlatform) {
+        lines.push('');
+        var pGroups = sortedGroups(platformMatches);
+        if (pGroups.length === 0) {
+          lines.push('【平台规则命中】未发现命中词条。');
+        } else {
+          lines.push('【平台规则命中】');
+          pGroups.forEach(function (g) {
+            var r = g.rule;
+            var plats = platformsOf(r).map(function (p) { return p.name; }).join(' / ');
+            lines.push('[平台规则·' + levelOf(r).name + '] ' + r.term + ' · ' + categoryOf(r).name + ' ×' + g.count + '（' + r.id + '）');
+            if (plats) lines.push('  适用平台：' + plats);
+            lines.push('  建议：' + adviceOf(r));
+            var rw = expandRewrite(r, g.firstText);
+            if (rw) lines.push('  可替换为：' + rw);
+            lines.push('  依据：' + basisOf(r));
+            var srcs = sourcesForRule(r);
+            if (srcs.length) lines.push('  来源：' + srcs.map(function (x) { return x.short || x.name; }).join('、'));
+          });
+        }
       }
       lines.push('');
       lines.push('声明：本结果仅作文案自查参考，不构成法律意见，不能替代监管部门认定或执业律师意见。');
@@ -278,21 +396,33 @@
     // ---------- Markdown 审稿报告（可下载、可贴进 PR/文档） ----------
     function buildMarkdownReport(text, matches, opts) {
       opts = opts || {};
+      var hasPlatform = Array.isArray(opts.platformMatches);
+      var platformMatches = hasPlatform ? opts.platformMatches : [];
       var s = summarize(matches);
+      var ps = hasPlatform ? summarize(platformMatches) : null;
       var groups = sortedGroups(matches);
+      var pGroups = sortedGroups(platformMatches);
       var rw = buildRewrite(text, matches);
+      var prw = buildRewrite(text, platformMatches);
       var lines = [];
       lines.push('# 广告法违禁词检测报告');
       lines.push('');
       lines.push('- 原文：' + text.length + ' 字');
-      lines.push('- 命中：' + s.total + ' 处（高风险 ' + s.byLevel.high + ' / 中风险 ' + s.byLevel.medium + ' / 提示 ' + s.byLevel.low + '）');
-      lines.push('- 涉及：' + s.uniqueRules + ' 个词条、' + s.categoryCount + ' 个类目');
+      lines.push('- 广告法命中：' + s.total + ' 处（高风险 ' + s.byLevel.high + ' / 中风险 ' + s.byLevel.medium + ' / 提示 ' + s.byLevel.low + '）');
+      if (hasPlatform) {
+        lines.push('- 平台规则命中：' + ps.total + ' 处（高风险 ' + ps.byLevel.high + ' / 中风险 ' + ps.byLevel.medium + ' / 提示 ' + ps.byLevel.low + '）');
+        if (opts.platformNames && opts.platformNames.length) {
+          lines.push('- 检测平台：' + (Array.isArray(opts.platformNames) ? opts.platformNames.join('、') : String(opts.platformNames)));
+        }
+      }
+      lines.push('- 涉及：' + s.uniqueRules + ' 个广告法词条、' + s.categoryCount + ' 个类目' +
+        (hasPlatform ? '；' + ps.uniqueRules + ' 个平台规则、' + ps.categoryCount + ' 个平台类目' : ''));
       lines.push('- 工具：广告法违禁词检测器 v' + (meta.version || '?') + '（本地离线运行，文案不上传）');
       lines.push('');
-      lines.push('## 命中明细');
+      lines.push('## 广告法命中明细');
       lines.push('');
       if (groups.length === 0) {
-        lines.push('未发现命中词条。未命中不代表一定合规，请结合商品类别、资质与语境复核。');
+        lines.push('未发现广告法命中词条。未命中不代表一定合规，请结合商品类别、资质与语境复核。');
       } else {
         lines.push('| 等级 | 词条 | 类目 | 次数 | 建议替换 | 改写建议 | 法律依据 |');
         lines.push('| --- | --- | --- | --- | --- | --- | --- |');
@@ -320,18 +450,62 @@
           lines.push('```');
         }
       }
-      // 来源
+      if (hasPlatform) {
+        lines.push('');
+        lines.push('## 平台规则命中明细');
+        lines.push('');
+        if (pGroups.length === 0) {
+          lines.push('未发现平台规则命中词条。不同平台规则会持续调整，请以平台最新公示为准。');
+        } else {
+          lines.push('| 平台 | 等级 | 词条 | 类目 | 次数 | 建议替换 | 改写建议 | 规则依据 |');
+          lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+          pGroups.forEach(function (g) {
+            var r = g.rule;
+            var rwText = expandRewrite(r, g.firstText);
+            var plats = platformsOf(r).map(function (p) { return p.name; }).join(' / ');
+            lines.push('| ' + [
+              mdEscape(plats || '通用'),
+              levelOf(r).name,
+              mdEscape(r.term),
+              mdEscape(categoryOf(r).name),
+              '×' + g.count,
+              rwText ? mdEscape(rwText) : '—',
+              mdEscape(adviceOf(r)),
+              mdEscape(basisOf(r))
+            ].join(' | ') + ' |');
+          });
+          if (opts.includeRewriteDraft !== false) {
+            lines.push('');
+            lines.push('### 平台规则改写稿（机器建议）');
+            lines.push('');
+            lines.push('> 自动替换 ' + prw.replaced + ' 处，仍有 ' + prw.unresolved + ' 处需人工改写；平台规则改写稿仅处理平台规则命中，请与广告法改写稿结合并人工复核。');
+            lines.push('');
+            lines.push('```text');
+            lines.push(prw.text);
+            lines.push('```');
+          }
+        }
+      }
+      // 来源（广告法 + 平台规则）
       var usedIds = {};
-      if (groups.length) {
+      var hasAny = groups.length || pGroups.length;
+      if (hasAny) {
         groups.forEach(function (g) {
           sourcesForRule(g.rule).forEach(function (src) { if (src.id) usedIds[src.id] = true; });
         });
-      } else {
-        (meta.sources || []).forEach(function (src) { if (src && typeof src === 'object' && src.id) usedIds[src.id] = true; });
+        pGroups.forEach(function (g) {
+          sourcesForRule(g.rule).forEach(function (src) { if (src.id) usedIds[src.id] = true; });
+        });
       }
-      var usedSources = (meta.sources || []).filter(function (src) {
-        return src && typeof src === 'object' && src.name && (!src.id || usedIds[src.id]);
+      var nationalSources = (meta.sources || []).filter(function (src) { return src && typeof src === 'object'; });
+      var usedSources = nationalSources.filter(function (src) {
+        return !src.id || !hasAny || usedIds[src.id];
       });
+      if (hasPlatform && pGroups.length) {
+        platformSources.forEach(function (src) {
+          if (src && src.id && usedIds[src.id]) usedSources.push(src);
+        });
+      }
       if (usedSources.length) {
         lines.push('');
         lines.push('## 依据来源');
@@ -351,6 +525,10 @@
       lines.push('## 免责声明');
       lines.push('');
       lines.push('> ' + (meta.disclaimer || '本工具仅作文案自查参考，不构成法律意见。'));
+      if (hasPlatform && platformMeta.disclaimer) {
+        lines.push('>');
+        lines.push('> 平台规则部分：' + platformMeta.disclaimer);
+      }
       lines.push('');
       lines.push('由「广告法违禁词检测器」本地离线生成' + (opts.generatedAt ? ' · ' + opts.generatedAt : '') + '。');
       lines.push('');
@@ -364,7 +542,16 @@
       rules: rules,
       levelMap: levelMap,
       categoryMap: catMap,
+      platforms: platforms,
+      platformMap: platformMap,
+      platformCategories: platformCategories,
+      platformCategoryMap: platformCatMap,
+      platformRules: platformRules,
+      platformSources: platformSources,
+      platformMeta: platformMeta,
       findMatches: findMatches,
+      findPlatformMatches: findPlatformMatches,
+      findAll: findAll,
       summarize: summarize,
       categoryOf: categoryOf,
       levelOf: levelOf,
@@ -374,6 +561,8 @@
       exemptionOf: exemptionOf,
       sourceById: sourceById,
       sourcesForRule: sourcesForRule,
+      platformsOf: platformsOf,
+      platformRulesFor: platformRulesFor,
       expandRewrite: expandRewrite,
       buildRewrite: buildRewrite,
       groupByRule: groupByRule,

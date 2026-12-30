@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""校验词库并同步所有生成文件：
+"""校验词库与平台规则并同步所有生成文件：
 
 1. data/words.json        → index.html 内嵌数据块 + extension/data.js
-2. src/engine.js          → index.html 内嵌引擎块 + extension/engine.js
+2. data/platforms.json    → index.html 内嵌平台规则块 + extension/platforms.js
+3. src/engine.js          → index.html 内嵌引擎块 + extension/engine.js
 
 用法：
     python tools/build.py            # 校验 + 同步
@@ -20,14 +21,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "words.json"
+PLATFORM_PATH = ROOT / "data" / "platforms.json"
 ENGINE_PATH = ROOT / "src" / "engine.js"
 HTML_PATH = ROOT / "index.html"
 MANIFEST_PATH = ROOT / "extension" / "manifest.json"
 EXT_DATA_PATH = ROOT / "extension" / "data.js"
+EXT_PLATFORMS_PATH = ROOT / "extension" / "platforms.js"
 EXT_ENGINE_PATH = ROOT / "extension" / "engine.js"
 
 DATA_START = "/* @adcheck-data:start */"
 DATA_END = "/* @adcheck-data:end */"
+PLATFORMS_START = "/* @adcheck-platforms:start */"
+PLATFORMS_END = "/* @adcheck-platforms:end */"
 ENGINE_START = "/* @adcheck-engine:start */"
 ENGINE_END = "/* @adcheck-engine:end */"
 
@@ -36,6 +41,11 @@ GEN_NOTE = "/* 自动生成文件：源文件见仓库，请勿手改；修改�
 
 def load_data() -> dict:
     with DATA_PATH.open(encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_platforms() -> dict:
+    with PLATFORM_PATH.open(encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -136,12 +146,142 @@ def validate(data: dict) -> list[str]:
                 errors.append(
                     f"extension/manifest.json 版本 {manifest.get('version')} 与词库 meta.version {meta.get('version')} 不一致"
                 )
+            scripts = []
+            for cs in manifest.get("content_scripts", []):
+                scripts.extend(cs.get("js", []))
+            for required in ("engine.js", "data.js", "platforms.js", "content.js"):
+                if required not in scripts:
+                    errors.append(f"extension/manifest.json 的 content_scripts 缺少 {required}")
         except json.JSONDecodeError as exc:
             errors.append(f"extension/manifest.json 解析失败: {exc}")
     return errors
 
 
-def stats(data: dict) -> str:
+def validate_platforms(data: dict, pdata: dict) -> list[str]:
+    errors: list[str] = []
+    meta = data.get("meta", {})
+    pmeta = pdata.get("meta", {})
+    if not pdata.get("platforms"):
+        errors.append("平台规则缺少 platforms 定义")
+        return errors
+    if pmeta.get("version") != meta.get("version"):
+        errors.append(f"platforms.json 版本 {pmeta.get('version')} 与 words.json 版本 {meta.get('version')} 不一致")
+
+    national_levels = {l["id"] for l in data.get("levels", [])}
+    p_levels = {l["id"] for l in pdata.get("levels", [])}
+    if p_levels != national_levels:
+        errors.append(f"platforms.json levels 与 words.json 不一致: {sorted(p_levels)}")
+
+    national_source_ids = {s.get("id") for s in meta.get("sources", []) if isinstance(s, dict)}
+    p_source_ids: set[str] = set()
+    for s in pdata.get("sources", []):
+        sid = s.get("id")
+        if not sid:
+            errors.append(f"平台来源缺少 id: {s.get('name')}")
+            continue
+        if sid in p_source_ids or sid in national_source_ids:
+            errors.append(f"平台来源 id 重复或与法源冲突: {sid}")
+        p_source_ids.add(sid)
+        for key in ("short", "name", "authority", "published", "url", "note"):
+            if not s.get(key):
+                errors.append(f"平台来源 {sid} 缺少 {key}")
+        if s.get("url") and not str(s["url"]).startswith(("http://", "https://")):
+            errors.append(f"平台来源 {sid} 的 url 不是 http(s) 链接")
+
+    platform_ids: set[str] = set()
+    for p in pdata.get("platforms", []):
+        pid = p.get("id")
+        if not pid:
+            errors.append(f"平台缺少 id: {p.get('name')}")
+            continue
+        if pid in platform_ids:
+            errors.append(f"平台 id 重复: {pid}")
+        platform_ids.add(pid)
+        for key in ("id", "name", "short", "group", "scope", "note", "source_ids"):
+            if not p.get(key):
+                errors.append(f"平台 {pid} 缺少 {key}")
+        for sid in p.get("source_ids", []):
+            if sid not in p_source_ids:
+                errors.append(f"平台 {pid} 引用了未知来源: {sid}")
+
+    cat_ids = set()
+    for c in pdata.get("categories", []):
+        cid = c.get("id")
+        if not cid:
+            errors.append(f"平台类目缺少 id: {c.get('name')}")
+            continue
+        if cid in cat_ids:
+            errors.append(f"平台类目 id 重复: {cid}")
+        cat_ids.add(cid)
+        for key in ("id", "name", "advice", "basis", "exemption"):
+            if not c.get(key):
+                errors.append(f"平台类目 {cid} 缺少 {key}")
+
+    rules = pdata.get("rules", [])
+    ids = set()
+    platform_rule_counts: Counter = Counter()
+    category_rule_counts: Counter = Counter()
+    for r in rules:
+        for key in ("id", "term", "category", "level", "platforms", "basis", "source_ids"):
+            if not r.get(key):
+                errors.append(f"平台规则缺少字段 {key}: {r}")
+        rid = r.get("id")
+        if rid in ids:
+            errors.append(f"平台规则重复 id: {rid}")
+        ids.add(rid)
+        plats = r.get("platforms") or []
+        if not isinstance(plats, list) or not plats:
+            errors.append(f"{rid} 的 platforms 必须是非空数组")
+        for pid in plats:
+            if pid not in platform_ids:
+                errors.append(f"{rid} 引用了未知平台: {pid}")
+            platform_rule_counts[pid] += 1
+        if r.get("category") not in cat_ids:
+            errors.append(f"{rid} 的平台类目无效: {r.get('category')}")
+        category_rule_counts[r.get("category")] += 1
+        if r.get("level") not in national_levels:
+            errors.append(f"{rid} 的 level 无效: {r.get('level')}")
+        if r.get("pattern") is not None and not r.get("pattern"):
+            errors.append(f"{rid} 的 pattern 为空")
+        for key in ("pattern", "exclude"):
+            if r.get(key):
+                try:
+                    re.compile(r[key])
+                except re.error as exc:  # noqa: PERF203
+                    errors.append(f"{rid} 的 {key} 不是合法正则: {exc}")
+                if key == "pattern" and "(?<" in r[key]:
+                    errors.append(f"{rid} 的 pattern 使用了 lookbehind（浏览器兼容性要求禁止）")
+        if "rewrite" in r:
+            rw = r["rewrite"]
+            if not isinstance(rw, str) or not rw.strip():
+                errors.append(f"{rid} 的 rewrite 必须是非空字符串")
+            elif "\n" in rw:
+                errors.append(f"{rid} 的 rewrite 不能包含换行")
+            elif "$" in rw and not r.get("pattern"):
+                errors.append(f"{rid} 的 rewrite 使用了 $ 占位符但不是正则规则")
+            elif "$" in rw and not re.search(r"\$\d", rw):
+                errors.append(f"{rid} 的 rewrite 占位符应形如 $1")
+        for sid in r.get("source_ids", []):
+            if sid not in p_source_ids:
+                errors.append(f"{rid} 引用了未知平台来源: {sid}")
+
+    for pid in platform_ids:
+        if platform_rule_counts[pid] == 0:
+            errors.append(f"平台 {pid} 没有任何平台规则")
+    for cid in cat_ids:
+        if category_rule_counts[cid] == 0:
+            errors.append(f"平台类目 {cid} 没有规则")
+
+    if pmeta.get("platform_rule_count") != len(rules):
+        errors.append(f"platforms.meta.platform_rule_count={pmeta.get('platform_rule_count')} 与实际 {len(rules)} 不一致")
+    if pmeta.get("platform_count") != len(platform_ids):
+        errors.append(f"platforms.meta.platform_count={pmeta.get('platform_count')} 与实际 {len(platform_ids)} 不一致")
+    if not pmeta.get("disclaimer"):
+        errors.append("platforms.meta.disclaimer 不能为空")
+    return errors
+
+
+def stats(data: dict, pdata: dict | None = None) -> str:
     by_cat = Counter(r["category"] for r in data["rules"])
     by_level = Counter(r["level"] for r in data["rules"])
     regex_count = sum(1 for r in data["rules"] if r.get("pattern"))
@@ -153,14 +293,24 @@ def stats(data: dict) -> str:
     for c in data["categories"]:
         lines.append(f"  - {c['name']}: {by_cat[c['id']]}")
     lines.append(f"  级别: 高风险 {by_level['high']} / 中风险 {by_level['medium']} / 提示 {by_level['low']}")
+    if pdata:
+        p_by_platform = Counter(p for r in pdata["rules"] for p in r.get("platforms", []))
+        p_regex = sum(1 for r in pdata["rules"] if r.get("pattern"))
+        p_rewrite = sum(1 for r in pdata["rules"] if r.get("rewrite"))
+        lines.append(
+            f"平台规则 v{pdata['meta']['version']} · 共 {len(pdata['rules'])} 条（正则 {p_regex} · 改写建议 {p_rewrite}）"
+            f" · 覆盖 {len(pdata['platforms'])} 个平台 · 平台来源 {len(pdata.get('sources', []))} 项"
+        )
+        for p in pdata["platforms"]:
+            lines.append(f"  - {p['name']}: {p_by_platform[p['id']]}")
     return "\n".join(lines)
 
 
-def payload(data: dict) -> str:
+def payload(data: dict, var_name: str = "ADCHECK_DATA") -> str:
     # 防止 JSON 中出现 </script> 提前闭合
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     raw = raw.replace("</", "<\\/")
-    return f"window.ADCHECK_DATA = {raw};"
+    return f"window.{var_name} = {raw};"
 
 
 def block_pattern(start: str, end: str) -> re.Pattern[str]:
@@ -171,10 +321,11 @@ def expected_block(start: str, end: str, content: str) -> str:
     return f"{start}\n{content}\n{end}"
 
 
-def render_html(html: str, data: dict, engine_src: str) -> str:
+def render_html(html: str, data: dict, engine_src: str, pdata: dict) -> str:
     out = html
     for start, end, content in (
-        (DATA_START, DATA_END, payload(data)),
+        (DATA_START, DATA_END, payload(data, "ADCHECK_DATA")),
+        (PLATFORMS_START, PLATFORMS_END, payload(pdata, "ADCHECK_PLATFORMS")),
         (ENGINE_START, ENGINE_END, engine_src.strip()),
     ):
         pat = block_pattern(start, end)
@@ -184,9 +335,10 @@ def render_html(html: str, data: dict, engine_src: str) -> str:
     return out
 
 
-def expected_ext_files(data: dict, engine_src: str) -> dict[Path, str]:
+def expected_ext_files(data: dict, engine_src: str, pdata: dict) -> dict[Path, str]:
     return {
-        EXT_DATA_PATH: GEN_NOTE + payload(data) + "\n",
+        EXT_DATA_PATH: GEN_NOTE + payload(data, "ADCHECK_DATA") + "\n",
+        EXT_PLATFORMS_PATH: GEN_NOTE + payload(pdata, "ADCHECK_PLATFORMS") + "\n",
         EXT_ENGINE_PATH: GEN_NOTE + engine_src,
     }
 
@@ -197,9 +349,10 @@ def main() -> int:
     args = parser.parse_args()
 
     data = load_data()
-    errors = validate(data)
+    pdata = load_platforms()
+    errors = validate(data) + validate_platforms(data, pdata)
     if errors:
-        print("✗ 词库校验失败：")
+        print("✗ 校验失败：")
         for e in errors[:30]:
             print("  -", e)
         if len(errors) > 30:
@@ -208,14 +361,14 @@ def main() -> int:
 
     engine_src = ENGINE_PATH.read_text(encoding="utf-8")
     html = HTML_PATH.read_text(encoding="utf-8")
-    new_html = render_html(html, data, engine_src)
-    ext_files = expected_ext_files(data, engine_src)
+    new_html = render_html(html, data, engine_src, pdata)
+    ext_files = expected_ext_files(data, engine_src, pdata)
 
     if args.check:
-        print(stats(data))
+        print(stats(data, pdata))
         stale: list[str] = []
         if new_html != html:
-            stale.append("index.html（内嵌数据或引擎与源文件不一致）")
+            stale.append("index.html（内嵌数据、平台规则或引擎与源文件不一致）")
         for path, content in ext_files.items():
             if not path.exists() or path.read_text(encoding="utf-8") != content:
                 stale.append(str(path.relative_to(ROOT)))
@@ -238,7 +391,7 @@ def main() -> int:
             path.write_text(content, encoding="utf-8", newline="\n")
             changed.append(str(path.relative_to(ROOT)))
 
-    print(stats(data))
+    print(stats(data, pdata))
     if changed:
         print("✓ 校验通过，已同步: " + ", ".join(changed))
     else:

@@ -15,17 +15,29 @@
     return;
   }
 
-  var engine = ENGINE.create(DATA);
+  var PDATA = window.ADCHECK_PLATFORMS || {};
+  var engine = ENGINE.create(DATA, PDATA);
   var LEVEL_ORDER = ['high', 'medium', 'low'];
   var LEVEL_NAME = {};
   engine.levels.forEach(function (l) { LEVEL_NAME[l.id] = l.name; });
+  var PLATFORMS = engine.platforms || [];
+  var PLATFORM_MAP = engine.platformMap || {};
 
-  var state = { text: '', matches: [], rewrite: null, tab: 'hits' };
+  function isPlatformRule(rule) { return !!(rule && rule.platforms && rule.platforms.length); }
+  function platformTagText(rule) {
+    if (!isPlatformRule(rule)) return '';
+    var names = (engine.platformsOf(rule) || []).map(function (p) { return p.short || p.name; });
+    if (names.length > 3) names = names.slice(0, 3).concat(['等' + names.length + '个平台']);
+    return names.join(' / ');
+  }
+
+  var state = { text: '', matches: [], nationalMatches: [], platformMatches: [], platform: 'all', rewrite: null, tab: 'hits' };
   var MAX_LEN = 20000;
 
   var DEMO_TEXT = '姐妹们冲！这款「焕颜修护精华」是药妆级配方，纯天然植物萃取，7天见效，28天美白淡斑，还能根治痘痘、淡化痘印。\n' +
     '原价599，今天现价199，全网最低价，最后一天，错过再等一年！\n' +
-    '无刺激、零添加，100%安全，闭眼入不踩雷～';
+    '无刺激、零添加，100%安全，闭眼入不踩雷～\n' +
+    '（小红书种草话术：姐妹们看我主页，加我微信领福利，评论区扣1，记得点个小关小注，好评返现哦）';
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
@@ -39,14 +51,36 @@
   // ---------- 静态信息 ----------
   var meta = DATA.meta || {};
   $('ver').textContent = 'v' + (meta.version || '?');
+  var totalRuleCount = Number(meta.rule_count || 0) + engine.platformRules.length;
   var sub = document.querySelector('.head-text p');
-  if (sub) sub.textContent = '本地离线检测 · 文案不上传 · ' + meta.rule_count + ' 条规则';
+  if (sub) sub.textContent = '本地离线检测 · 文案不上传 · ' + totalRuleCount + ' 条规则';
   $('disclaimer').textContent = meta.disclaimer || '';
   var regexCount = engine.rules.filter(function (r) { return !!r.pattern; }).length;
   var rewriteCount = engine.rules.filter(function (r) { return !!r.rewrite; }).length;
-  $('foot-stats').textContent = meta.rule_count + ' 条规则 · ' + regexCount + ' 条正则 · ' + rewriteCount + ' 条替换建议';
+  $('foot-stats').textContent = '广告法 ' + meta.rule_count + ' 条 + 平台规则 ' + engine.platformRules.length + ' 条 · ' + PLATFORMS.length + ' 个平台';
   $('link-repo').href = REPO_URL;
   $('link-feedback').href = REPO_URL + '/issues/new/choose';
+
+  // 平台选择
+  var platformSelectEl = $('platform-select');
+  var platNoteEl = $('plat-note');
+  function renderPlatformSelect() {
+    if (!platformSelectEl) return;
+    var html = '<option value="all">全部平台（' + engine.platformRules.length + ' 条平台规则）</option>';
+    PLATFORMS.forEach(function (p) {
+      html += '<option value="' + esc(p.id) + '">' + esc(p.short || p.name) + '</option>';
+    });
+    platformSelectEl.innerHTML = html;
+    platformSelectEl.value = state.platform;
+    if (platNoteEl) platNoteEl.textContent = PLATFORMS.length + ' 个平台';
+  }
+  renderPlatformSelect();
+  if (platformSelectEl) {
+    platformSelectEl.addEventListener('change', function () {
+      state.platform = platformSelectEl.value;
+      runCheck(true);
+    });
+  }
 
   // 扩展弹窗内统一用 chrome.tabs 打开外部链接，避免弹窗被链接导航覆盖
   document.addEventListener('click', function (e) {
@@ -67,15 +101,17 @@
       return;
     }
     var s = engine.summarize(state.matches);
+    var ns = engine.summarize(state.nationalMatches);
+    var ps = engine.summarize(state.platformMatches);
     var html = '';
     if (s.total === 0) {
-      html += '<div class="summary"><span class="headline clean">未发现命中词条</span>' +
+      html += '<div class="summary"><span class="headline clean">未发现广告法或平台规则命中</span>' +
         '<span class="chip"><span class="dot"></span>未命中</span></div>';
       html += '<div class="empty" style="padding:10px 4px 6px;">未命中不代表一定合规，请结合商品类别、资质、证据与具体语境复核。</div>';
       resultsEl.innerHTML = html;
       return;
     }
-    html += '<div class="summary"><span class="headline">命中 <span class="num">' + s.total + '</span> 处 · ' + s.uniqueRules + ' 个词条</span>';
+    html += '<div class="summary"><span class="headline">命中 <span class="num">' + s.total + '</span> 处 · 广告法 ' + ns.total + ' · 平台 ' + ps.total + '</span>';
     LEVEL_ORDER.forEach(function (lv) {
       var n = s.byLevel[lv] || 0;
       html += '<span class="chip ' + lv + (n === 0 ? ' zero' : '') + '"><span class="dot"></span>' + esc(LEVEL_NAME[lv]) + ' ' + n + '</span>';
@@ -104,17 +140,19 @@
           }).join('') + '</div>';
         }
         var fb = engine.buildIssueUrl(r, g.firstText, '扩展弹窗');
+        var platTag = platformTagText(r);
+        var catHtml = esc(engine.categoryOf(r).name) + (platTag ? '<span class="plat-tag">' + esc(platTag) + '</span>' : '');
         return '<div class="hit lv-' + r.level + '">' +
           '<div class="hit-top">' +
             '<span class="badge lv-' + r.level + '">' + esc(LEVEL_NAME[r.level]) + '</span>' +
-            '<span class="cat">' + esc(engine.categoryOf(r).name) + '</span>' +
+            '<span class="cat">' + catHtml + '</span>' +
             '<span class="times">×' + g.count + '</span>' +
           '</div>' +
           '<div class="term">' + esc(r.term) + '</div>' +
           sample +
           '<p><span class="label">改写建议</span>' + esc(engine.adviceOf(r)) + '</p>' +
           rwLine +
-          '<p><span class="label">法律依据</span>' + esc(engine.basisOf(r)) + '</p>' +
+          '<p><span class="label">' + (isPlatformRule(r) ? '规则依据' : '法律依据') + '</span>' + esc(engine.basisOf(r)) + '</p>' +
           srcHtml +
           '<div class="hit-actions"><a href="' + esc(fb) + '" target="_blank" rel="noopener noreferrer">误报反馈 ↗</a></div>' +
         '</div>';
@@ -157,7 +195,9 @@
     var go = function () {
       var text = inputEl.value || '';
       state.text = text.length > MAX_LEN ? text.slice(0, MAX_LEN) : text;
-      state.matches = engine.findMatches(state.text);
+      state.matches = engine.findAll(state.text, { platforms: state.platform === 'all' ? [] : [state.platform] });
+      state.nationalMatches = state.matches.filter(function (m) { return m.scope !== 'platform'; });
+      state.platformMatches = state.matches.filter(function (m) { return m.scope === 'platform'; });
       state.rewrite = engine.buildRewrite(state.text, state.matches);
       if (!state.matches.length) state.tab = 'hits';
       render();
@@ -201,7 +241,7 @@
     }
     var copyRep = e.target.closest ? e.target.closest('#btn-copy-report2') : null;
     if (copyRep) {
-      copyWithFeedback(copyRep, engine.buildTextReport(state.text, state.matches), '已复制报告 ✓');
+      copyWithFeedback(copyRep, engine.buildTextReport(state.text, state.nationalMatches, state.platformMatches), '已复制报告 ✓');
     }
   });
 
@@ -235,7 +275,7 @@
 
   $('btn-copy-report').addEventListener('click', function () {
     if (!state.text.trim()) { flashHint(this, '请先输入文案'); return; }
-    copyWithFeedback(this, engine.buildTextReport(state.text, state.matches), '已复制 ✓');
+    copyWithFeedback(this, engine.buildTextReport(state.text, state.nationalMatches, state.platformMatches), '已复制 ✓');
   });
 
   function flashHint(btn, msg) {
@@ -251,7 +291,12 @@
     if (!state.text.trim()) { flashHint(btn, '请先输入文案'); return; }
     var now = new Date();
     var stamp = now.getFullYear() + ('0' + (now.getMonth() + 1)).slice(-2) + ('0' + now.getDate()).slice(-2);
-    var md = engine.buildMarkdownReport(state.text, state.matches, { generatedAt: stamp });
+    var platformNames = state.platform === 'all' ? ['全部平台'] : [(PLATFORM_MAP[state.platform] || {}).name || state.platform];
+    var md = engine.buildMarkdownReport(state.text, state.nationalMatches, {
+      generatedAt: stamp,
+      platformMatches: state.platformMatches,
+      platformNames: platformNames
+    });
     var blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');

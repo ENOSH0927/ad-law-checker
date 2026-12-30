@@ -10,25 +10,62 @@
   if (typeof window.ADCheckEngine === 'undefined' || !window.ADCHECK_DATA) return;
   window.__ADCHECK_CONTENT_LOADED__ = true;
 
-  var engine = window.ADCheckEngine.create(window.ADCHECK_DATA);
+  var engine = window.ADCheckEngine.create(window.ADCHECK_DATA, window.ADCHECK_PLATFORMS || {});
   var REPO_URL = window.ADCheckEngine.REPO_URL;
   var LEVEL_ORDER = ['high', 'medium', 'low'];
   var LEVEL_NAME = {};
   var CAT_NAME = {};
   engine.levels.forEach(function (l) { LEVEL_NAME[l.id] = l.name; });
   engine.categories.forEach(function (c) { CAT_NAME[c.id] = c.name; });
+  (engine.platformCategories || []).forEach(function (c) { CAT_NAME[c.id] = c.name; });
+  var PLATFORMS = engine.platforms || [];
+  var PLATFORM_MAP = engine.platformMap || {};
   var MAX_LEN = 20000;
+
+  // 根据当前网页域名自动匹配平台；未识别时为 all（全部平台）
+  function detectPlatform() {
+    var host = '';
+    try { host = String(location.hostname || '').toLowerCase(); } catch (err) { host = ''; }
+    if (host.indexOf('xiaohongshu.com') !== -1) return 'xiaohongshu';
+    if (host.indexOf('douyin.com') !== -1) return 'douyin';
+    if (host.indexOf('weixin.qq.com') !== -1 || host.indexOf('mp.weixin.qq.com') !== -1) return 'wechat';
+    if (host.indexOf('weibo.com') !== -1 || host.indexOf('weibo.cn') !== -1) return 'weibo';
+    if (host.indexOf('bilibili.com') !== -1) return 'bilibili';
+    if (host.indexOf('zhihu.com') !== -1) return 'zhihu';
+    if (host.indexOf('kuaishou.com') !== -1) return 'kuaishou';
+    if (host.indexOf('taobao.com') !== -1 || host.indexOf('tmall.com') !== -1) return 'taobao';
+    if (host.indexOf('jd.com') !== -1) return 'jd';
+    if (host.indexOf('pinduoduo.com') !== -1 || host.indexOf('yangkeduo.com') !== -1) return 'pdd';
+    return 'all';
+  }
 
   var state = {
     text: '',
     source: '',
     matches: [],
+    nationalMatches: [],
+    platformMatches: [],
+    platform: detectPlatform(),
+    autoPlatform: true,
     rewrite: null,
     tab: 'hits',
     open: false,
     activeEl: null,
     truncated: false
   };
+
+  function isPlatformRule(rule) { return !!(rule && rule.platforms && rule.platforms.length); }
+  function platformTagText(rule) {
+    if (!isPlatformRule(rule)) return '';
+    var names = (engine.platformsOf(rule) || []).map(function (p) { return p.short || p.name; });
+    if (names.length > 3) names = names.slice(0, 3).concat(['等' + names.length + '个平台']);
+    return names.join(' / ');
+  }
+  function platformLabel() {
+    if (state.platform === 'all') return '全部平台';
+    var p = PLATFORM_MAP[state.platform];
+    return p ? p.name : state.platform;
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
@@ -107,6 +144,9 @@
     '.head-title .sub { display: block; font-size: 11px; color: #c9bca6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
     '.x { background: transparent; border: 0; color: #c9bca6; font-size: 22px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }',
     '.x:hover { color: #fff; background: rgba(255,255,255,.12); }',
+    '.plat-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 11.5px; color: #c9bca6; }',
+    '.plat-row select { flex: 1; min-width: 0; background: #332d26; color: #f8f1e4; border: 1px solid #4d4438; border-radius: 6px; padding: 3px 6px; font-size: 11.5px; }',
+    '.plat-row .auto { flex: none; color: #9f927e; white-space: nowrap; }',
     '.summary { margin: 10px 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }',
     '.summary .headline { font-weight: 700; color: #f8f1e4; margin-right: 2px; }',
     '.summary .headline.clean { color: #86efac; }',
@@ -171,6 +211,7 @@
             '<div class="head-title"><strong>广告法违禁词检测器</strong><span class="sub" id="p-source">本地离线检测 · 文案不上传</span></div>' +
             '<button type="button" class="x" id="p-close" aria-label="关闭">×</button>' +
           '</div>' +
+          '<div class="plat-row"><span>平台规则</span><select id="p-platform" aria-label="选择平台规则"></select><span class="auto" id="p-plat-auto"></span></div>' +
           '<div class="summary" id="p-summary"></div>' +
           '<div class="tabs">' +
             '<button type="button" class="tab active" data-tab="hits" id="tab-hits">命中明细</button>' +
@@ -199,6 +240,19 @@
   var tabRewriteEl = shadow.getElementById('tab-rewrite');
   var copyReportBtn = shadow.getElementById('p-copy-report');
   var copyRewriteBtn = shadow.getElementById('p-copy-rewrite');
+  var platformSelectEl = shadow.getElementById('p-platform');
+  var platformAutoEl = shadow.getElementById('p-plat-auto');
+
+  function renderPlatformSelect() {
+    if (!platformSelectEl) return;
+    var html = '<option value="all">全部平台（' + engine.platformRules.length + ' 条规则）</option>';
+    PLATFORMS.forEach(function (p) {
+      html += '<option value="' + esc(p.id) + '">' + esc(p.short || p.name) + '</option>';
+    });
+    platformSelectEl.innerHTML = html;
+    platformSelectEl.value = state.platform;
+    if (platformAutoEl) platformAutoEl.textContent = state.autoPlatform && state.platform !== 'all' ? '已自动识别当前平台' : '';
+  }
 
   // ---------- 渲染 ----------
   function maxLevelOf(s) {
@@ -232,6 +286,8 @@
 
   function renderSummary() {
     var s = engine.summarize(state.matches);
+    var ns = engine.summarize(state.nationalMatches);
+    var ps = engine.summarize(state.platformMatches);
     var truncated = state.truncated ? '（文本较长，仅检测前 ' + MAX_LEN + ' 字）' : '';
     if (s.total === 0) {
       summaryEl.innerHTML = '<span class="headline clean">未发现命中词条</span>' + (truncated ? '<span class="chip low">' + esc(truncated) + '</span>' : '');
@@ -243,7 +299,7 @@
       chips += '<span class="chip ' + lv + (n === 0 ? ' zero' : '') + '"><span class="dot"></span>' + esc(LEVEL_NAME[lv]) + ' ' + n + '</span>';
     });
     if (state.truncated) chips += '<span class="chip low">仅检测前 ' + MAX_LEN + ' 字</span>';
-    summaryEl.innerHTML = '<span class="headline">命中 <span class="num">' + s.total + '</span> 处 · ' + s.uniqueRules + ' 个词条</span>' + chips;
+    summaryEl.innerHTML = '<span class="headline">命中 <span class="num">' + s.total + '</span> 处 · 广告法 ' + ns.total + ' · 平台 ' + ps.total + '</span>' + chips;
   }
 
   function renderHits() {
@@ -269,18 +325,20 @@
         }).join('') + '</div>';
       }
       var fb = engine.buildIssueUrl(r, g.firstText, '浏览器扩展');
+      var platTag = platformTagText(r);
+      var catText = (CAT_NAME[r.category] || r.category) + (platTag ? ' · 平台：' + platTag : '');
       return '' +
-        '<div class="hit lv-' + r.level + '">' +
+        '<div class="hit lv-' + r.level + (isPlatformRule(r) ? ' plat' : '') + '">' +
           '<div class="top">' +
             '<span class="badge lv-' + r.level + '">' + esc(LEVEL_NAME[r.level]) + '</span>' +
-            '<span class="cat">' + esc(CAT_NAME[r.category] || r.category) + '</span>' +
+            '<span class="cat">' + esc(catText) + '</span>' +
             '<span class="count">×' + g.count + '</span>' +
           '</div>' +
           '<div class="term">' + esc(r.term) + '</div>' +
           sample +
           '<p><span class="label">改写建议</span>' + esc(engine.adviceOf(r)) + '</p>' +
           rwLine +
-          '<p><span class="label">法律依据</span>' + esc(engine.basisOf(r)) + '</p>' +
+          '<p><span class="label">' + (isPlatformRule(r) ? '规则依据' : '法律依据') + '</span>' + esc(engine.basisOf(r)) + '</p>' +
           srcHtml +
           '<div class="actions"><a href="' + esc(fb) + '" target="_blank" rel="noopener noreferrer">误报反馈 ↗</a></div>' +
         '</div>';
@@ -325,7 +383,8 @@
   }
 
   function renderPanel() {
-    sourceEl.textContent = state.source ? ('来源：' + state.source + ' · 本地离线检测') : '本地离线检测 · 文案不上传';
+    var sourceText = state.source ? ('来源：' + state.source + ' · 平台：' + (state.platform === 'all' ? '全部平台' : platformLabel())) : '本地离线检测 · 文案不上传';
+    sourceEl.textContent = sourceText;
     renderSummary();
     renderHits();
     renderRewrite();
@@ -358,8 +417,12 @@
     state.text = text;
     state.source = source || '';
     state.truncated = truncated;
-    state.matches = engine.findMatches(text);
+    state.platform = state.platform || 'all';
+    state.matches = engine.findAll(text, { platforms: state.platform === 'all' ? [] : [state.platform] });
+    state.nationalMatches = state.matches.filter(function (m) { return m.scope !== 'platform'; });
+    state.platformMatches = state.matches.filter(function (m) { return m.scope === 'platform'; });
     state.rewrite = engine.buildRewrite(text, state.matches);
+    if (platformSelectEl) platformSelectEl.value = state.platform;
     updateOrb();
     if (opts.open) openPanel();
     else if (state.open) renderPanel();
@@ -397,7 +460,7 @@
   copyReportBtn.addEventListener('click', function () {
     var btn = this;
     if (!state.text.trim()) return;
-    copyText(engine.buildTextReport(state.text, state.matches), function (ok) {
+    copyText(engine.buildTextReport(state.text, state.nationalMatches, state.platformMatches), function (ok) {
       flashButton(btn, ok, '已复制 ✓', '复制失败');
     });
   });
@@ -423,6 +486,18 @@
     openPanel();
   });
   shadow.getElementById('p-close').addEventListener('click', closePanel);
+  if (platformSelectEl) {
+    platformSelectEl.addEventListener('change', function () {
+      state.platform = platformSelectEl.value;
+      state.autoPlatform = false;
+      if (platformAutoEl) platformAutoEl.textContent = '已手动切换';
+      if (state.text.trim()) {
+        runCheck(state.text, state.source);
+      } else {
+        renderPlatformSelect();
+      }
+    });
+  }
   tabHitsEl.addEventListener('click', function () { setTab('hits'); });
   tabRewriteEl.addEventListener('click', function () { setTab('rewrite'); });
   document.addEventListener('keydown', function (e) {
@@ -488,6 +563,8 @@
       return false;
     });
   }
+
+  renderPlatformSelect();
 
   // 挂载（documentElement 可能尚未就绪时等待）
   function mount() {

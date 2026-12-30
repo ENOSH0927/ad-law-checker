@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "words.json"
+DEFAULT_PLATFORMS = ROOT / "data" / "platforms.json"
 
 LEVEL_WEIGHT = {"high": 3, "medium": 2, "low": 1}
 LEVEL_COLOR = {"high": "\x1b[1;97;41m", "medium": "\x1b[1;30;43m", "low": "\x1b[1;30;46m"}
@@ -46,17 +47,31 @@ def enable_windows_ansi() -> None:
 
 
 class Engine:
-    """加载词库并执行匹配。规则与网页版保持一致。"""
+    """加载词库并执行匹配。规则与网页版保持一致（法源规则 + v0.3 平台规则）。"""
 
-    def __init__(self, data: dict):
+    def __init__(self, data: dict, platform_data: dict | None = None):
         self.meta = data.get("meta", {})
         self.levels = {l["id"]: l for l in data.get("levels", [])}
         self.categories = {c["id"]: c for c in data.get("categories", [])}
         self.rules = data.get("rules", [])
-        self.compiled = []
-        for rule in self.rules:
+        self.compiled = self._compile(self.rules)
+        self.by_id = {r["id"]: r for r in self.rules}
+
+        platform_data = platform_data or {}
+        self.platform_meta = platform_data.get("meta", {})
+        self.platforms = {p["id"]: p for p in platform_data.get("platforms", [])}
+        self.platform_categories = {c["id"]: c for c in platform_data.get("categories", [])}
+        self.platform_rules = platform_data.get("rules", [])
+        self.platform_sources = [s for s in platform_data.get("sources", []) if isinstance(s, dict)]
+        self.platform_compiled = self._compile(self.platform_rules)
+        self.platform_by_id = {r["id"]: r for r in self.platform_rules}
+
+    @staticmethod
+    def _compile(rules: list[dict]) -> list[dict]:
+        compiled = []
+        for rule in rules:
             pattern = rule.get("pattern")
-            self.compiled.append(
+            compiled.append(
                 {
                     "rule": rule,
                     "regex": re.compile(pattern, re.IGNORECASE) if pattern else None,
@@ -64,18 +79,32 @@ class Engine:
                     "exclude": re.compile(rule["exclude"], re.IGNORECASE) if rule.get("exclude") else None,
                 }
             )
-        self.by_id = {r["id"]: r for r in self.rules}
+        return compiled
 
     @classmethod
-    def from_file(cls, path: Path) -> "Engine":
+    def from_file(cls, path: Path, platform_path: Path | None = None) -> "Engine":
         with open(path, encoding="utf-8") as f:
-            return cls(json.load(f))
+            data = json.load(f)
+        pdata = None
+        if platform_path is not None and platform_path.exists():
+            with open(platform_path, encoding="utf-8") as f:
+                pdata = json.load(f)
+        return cls(data, pdata)
+
+    def category_of(self, rule: dict) -> dict:
+        return self.categories.get(rule["category"]) or self.platform_categories.get(rule["category"]) or {}
 
     def advice_of(self, rule: dict) -> str:
-        return rule.get("advice") or self.categories[rule["category"]]["advice"]
+        return rule.get("advice") or self.category_of(rule).get("advice", "")
 
     def basis_of(self, rule: dict) -> str:
-        return rule.get("basis") or self.categories[rule["category"]]["basis"]
+        return rule.get("basis") or self.category_of(rule).get("basis", "")
+
+    def exemption_of(self, rule: dict) -> str:
+        return self.category_of(rule).get("exemption", "")
+
+    def platforms_of(self, rule: dict) -> list[dict]:
+        return [self.platforms[pid] for pid in rule.get("platforms", []) if pid in self.platforms]
 
     def rewrite_of(self, rule: dict) -> str:
         val = rule.get("rewrite")
@@ -130,23 +159,35 @@ class Engine:
         }
 
     def sources_for_rule(self, rule: dict) -> list[dict]:
-        cat = self.categories.get(rule["category"], {})
-        wanted = set(cat.get("source_ids", []) or [])
+        if rule.get("source_ids"):
+            wanted = set(rule.get("source_ids") or [])
+        else:
+            wanted = set(self.category_of(rule).get("source_ids", []) or [])
         if not wanted:
             return []
+        pool = list(self.meta.get("sources", [])) + self.platform_sources
         out = []
-        for s in self.meta.get("sources", []):
-            if isinstance(s, dict) and s.get("id") in wanted:
+        seen = set()
+        for s in pool:
+            if isinstance(s, dict) and s.get("id") in wanted and s.get("id") not in seen:
+                seen.add(s["id"])
                 out.append(s)
         return out
 
     def source_by_id(self, sid: str) -> dict | None:
-        for s in self.meta.get("sources", []):
+        for s in list(self.meta.get("sources", [])) + self.platform_sources:
             if isinstance(s, dict) and s.get("id") == sid:
                 return s
         return None
 
-    def find_matches(self, text: str, min_level: str = "low", categories: list[str] | None = None) -> list[dict]:
+    def _scan(
+        self,
+        text: str,
+        min_level: str,
+        categories: list[str] | None,
+        compiled: list[dict],
+        platforms: set[str] | None = None,
+    ) -> list[dict]:
         if not text:
             return []
         min_w = LEVEL_WEIGHT[min_level]
@@ -154,11 +195,13 @@ class Engine:
         lower_text = text.lower()
         candidates = []
 
-        for item in self.compiled:
+        for item in compiled:
             rule = item["rule"]
             if LEVEL_WEIGHT[rule["level"]] < min_w:
                 continue
             if cat_set is not None and rule["category"] not in cat_set:
+                continue
+            if platforms is not None and rule.get("platforms") and not (set(rule["platforms"]) & platforms):
                 continue
             if item["regex"] is None:
                 term = item["lower"]
@@ -208,6 +251,19 @@ class Engine:
         for m in chosen:
             m["text"] = text[m["start"]: m["end"]]
         return chosen
+
+    def find_matches(self, text: str, min_level: str = "low", categories: list[str] | None = None) -> list[dict]:
+        return self._scan(text, min_level, categories, self.compiled)
+
+    def find_platform_matches(
+        self,
+        text: str,
+        min_level: str = "low",
+        categories: list[str] | None = None,
+        platforms: list[str] | None = None,
+    ) -> list[dict]:
+        platform_set = set(platforms) if platforms else None
+        return self._scan(text, min_level, categories, self.platform_compiled, platform_set)
 
     def summarize(self, matches: list[dict]) -> dict:
         by_level = {"high": 0, "medium": 0, "low": 0}
@@ -264,65 +320,170 @@ def group_matches(matches: list[dict], engine: Engine) -> list[dict]:
     return grouped
 
 
-def format_text(
-    text: str, matches: list[dict], engine: Engine, color: bool, show_preview: bool = True, show_rewrite: bool = False
-) -> str:
-    reset = "\x1b[0m" if color else ""
-    bold = "\x1b[1m" if color else ""
-    dim = "\x1b[2m" if color else ""
-    meta = engine.meta
-    s = engine.summarize(matches)
-    lines = [f"{bold}广告法违禁词检测器{reset} v{meta.get('version', '?')} · 本地运行，文案不上传", ""]
-
-    if show_preview and text.strip():
-        lines.append(f"{dim}── 标注预览 {'─' * 46}{reset}")
-        lines.append(render_annotated(text.strip(), [m for m in matches if m["start"] < len(text.strip())], color)
-                     if text.strip() == text else render_annotated(text, matches, color))
-        lines.append("")
-
-    if s["total"] == 0:
-        lines.append("✓ 未发现命中词条。")
-        lines.append(f"{dim}提示：未命中不代表一定合规，请结合商品类别、资质与语境自查。{reset}")
-        lines.append("")
-        lines.append(f"{dim}{meta.get('disclaimer', '')}{reset}")
-        return "\n".join(lines)
-
-    lines.append(f"── 命中明细 {'─' * 46}")
-    lines.append(
-        f"共 {s['total']} 处 · 高风险 {s['by_level']['high']} / 中风险 {s['by_level']['medium']} / 提示 {s['by_level']['low']}"
-        f" · 涉及 {s['unique_rules']} 个词条、{s['category_count']} 个类目"
-    )
-    lines.append("")
-    for g in group_matches(matches, engine):
+def _format_group_lines(
+    groups: list[dict], engine: Engine, color: bool, reset: str, bold: str, scope: str
+) -> list[str]:
+    lines: list[str] = []
+    for g in groups:
         r = g["rule"]
-        cat = engine.categories[r["category"]]
+        cat = engine.category_of(r)
         lv = engine.levels[r["level"]]["name"]
         badge = f"{LEVEL_BADGE_COLOR[r['level']]}{bold}[{lv}]{reset}" if color else f"[{lv}]"
-        lines.append(f"{badge} {bold}{r['term']}{reset}  ·  {cat['name']}  ×{g['count']}")
+        suffix = ""
+        if scope == "platform":
+            names = [str(p.get("short") or p.get("name") or p.get("id") or "") for p in engine.platforms_of(r)]
+            if len(names) > 3:
+                names = names[:3] + [f"等{len(names)}个平台"]
+            suffix = f"（{'、'.join(names)}）" if names else ""
+        lines.append(f"{badge} {bold}{r['term']}{reset}  ·  {cat.get('name', r['category'])}  ×{g['count']}{suffix}")
         if r.get("pattern"):
             lines.append(f"       命中示例：{g['first_text']}")
         rw = engine.expand_rewrite(r, g["first_text"])
         if rw:
             lines.append(f"       建议替换：{rw}")
         lines.append(f"       改写建议：{engine.advice_of(r)}")
-        lines.append(f"       法律依据：{engine.basis_of(r)}")
+        if scope == "platform":
+            lines.append(f"       规则依据：{engine.basis_of(r)}")
+        else:
+            lines.append(f"       法律依据：{engine.basis_of(r)}")
         srcs = engine.sources_for_rule(r)
         if srcs:
             short = "、".join(str(x.get("short") or x.get("name")) for x in srcs)
             lines.append(f"       依据来源：{short}")
         lines.append("")
-    if show_rewrite:
-        draft = engine.build_rewrite(text, matches)
-        lines.append(f"── 自动改写稿（机器建议，仍需人工复核）{'─' * 10}")
-        lines.append(draft["text"])
-        lines.append(f"{dim}已替换 {draft['replaced']} 处，仍有 {draft['unresolved']} 处需人工改写。{reset}")
+    return lines
+
+
+def format_text(
+    text: str,
+    matches: list[dict],
+    engine: Engine,
+    color: bool,
+    show_preview: bool = True,
+    show_rewrite: bool = False,
+    platform_matches: list[dict] | None = None,
+    platforms_checked: list[dict] | None = None,
+) -> str:
+    reset = "\x1b[0m" if color else ""
+    bold = "\x1b[1m" if color else ""
+    dim = "\x1b[2m" if color else ""
+    meta = engine.meta
+    s = engine.summarize(matches)
+    has_platform = platform_matches is not None
+    ps = engine.summarize(platform_matches) if has_platform else None
+    platform_note = ""
+    if has_platform:
+        count = len(platforms_checked) if platforms_checked is not None else len(engine.platforms)
+        platform_note = f" · 平台规则 {count} 个"
+    lines = [f"{bold}广告法违禁词检测器{reset} v{meta.get('version', '?')}{platform_note} · 本地运行，文案不上传", ""]
+
+    if show_preview and text.strip():
+        preview_text = text.strip() if text.strip() == text else text
+        lines.append(f"{dim}── 广告法标注预览 {'─' * 44}{reset}")
+        lines.append(render_annotated(preview_text, [m for m in matches if m["start"] < len(preview_text)], color)
+                     if preview_text == text else render_annotated(text, matches, color))
+        if has_platform and platform_matches:
+            lines.append(f"{dim}── 平台规则标注预览 {'─' * 42}{reset}")
+            lines.append(render_annotated(text, platform_matches, color))
         lines.append("")
+
+    if s["total"] == 0:
+        lines.append("【广告法】✓ 未发现命中词条。")
+    else:
+        lines.append(f"── 广告法命中明细 {'─' * 44}")
+        lines.append(
+            f"共 {s['total']} 处 · 高风险 {s['by_level']['high']} / 中风险 {s['by_level']['medium']} / 提示 {s['by_level']['low']}"
+            f" · 涉及 {s['unique_rules']} 个词条、{s['category_count']} 个类目"
+        )
+        lines.append("")
+        lines.extend(_format_group_lines(group_matches(matches, engine), engine, color, reset, bold, "national"))
+
+    if has_platform:
+        assert ps is not None
+        lines.append("")
+        if platforms_checked is not None and len(platforms_checked) == len(engine.platforms):
+            names = "全部平台"
+        else:
+            names = "、".join(str(p.get("short") or p.get("name", p.get("id", ""))) for p in (platforms_checked or []))
+        scope_label = f"（{names}）" if names else ""
+        if ps["total"] == 0:
+            lines.append(f"【平台规则】✓ 未发现平台规则命中词条{scope_label}。")
+            lines.append(f"{dim}提示：平台规则持续调整，未命中不代表一定合规，请以平台最新公示为准。{reset}")
+        else:
+            lines.append(f"── 平台规则命中明细 {scope_label} {'─' * 26}")
+            lines.append(
+                f"共 {ps['total']} 处 · 高风险 {ps['by_level']['high']} / 中风险 {ps['by_level']['medium']} / 提示 {ps['by_level']['low']}"
+                f" · 涉及 {ps['unique_rules']} 个平台规则、{ps['category_count']} 个平台类目"
+            )
+            lines.append("")
+            lines.extend(
+                _format_group_lines(group_matches(platform_matches or [], engine), engine, color, reset, bold, "platform")
+            )
+
+    if show_rewrite:
+        if s["total"] > 0:
+            draft = engine.build_rewrite(text, matches)
+            lines.append(f"── 广告法自动改写稿（机器建议，仍需人工复核）{'─' * 8}")
+            lines.append(draft["text"])
+            lines.append(f"{dim}已替换 {draft['replaced']} 处，仍有 {draft['unresolved']} 处需人工改写。{reset}")
+            lines.append("")
+        if has_platform and platform_matches:
+            pdraft = engine.build_rewrite(text, platform_matches)
+            lines.append(f"── 平台规则自动改写稿（机器建议，仍需人工复核）{'─' * 6}")
+            lines.append(pdraft["text"])
+            lines.append(f"{dim}已替换 {pdraft['replaced']} 处，仍有 {pdraft['unresolved']} 处需人工改写。{reset}")
+            lines.append("")
+
+    if s["total"] == 0 and (not has_platform or (ps and ps["total"] == 0)):
+        lines.append(f"{dim}提示：未命中不代表一定合规，请结合商品类别、资质与语境自查。{reset}")
+        lines.append("")
+
     lines.append(f"{dim}{'─' * 56}{reset}")
     lines.append(f"{dim}{meta.get('disclaimer', '')}{reset}")
+    if has_platform and engine.platform_meta.get("disclaimer"):
+        lines.append(f"{dim}{engine.platform_meta.get('disclaimer', '')}{reset}")
     return "\n".join(lines)
 
 
-def format_json(text: str, matches: list[dict], engine: Engine) -> str:
+def _json_matches(matches: list[dict], engine: Engine, scope: str) -> list[dict]:
+    out = []
+    for m in matches:
+        rule = m["rule"]
+        cat = engine.category_of(rule)
+        item = {
+            "scope": scope,
+            "start": m["start"],
+            "end": m["end"],
+            "text": m["text"],
+            "rule_id": rule["id"],
+            "term": rule["term"],
+            "category": rule["category"],
+            "category_name": cat.get("name", rule["category"]),
+            "level": rule["level"],
+            "level_name": engine.levels[rule["level"]]["name"],
+            "advice": engine.advice_of(rule),
+            "basis": engine.basis_of(rule),
+            "rewrite": engine.expand_rewrite(rule, m["text"]),
+            "exemption": cat.get("exemption", ""),
+            "sources": [
+                {"id": src.get("id"), "short": src.get("short"), "name": src.get("name"), "url": src.get("url")}
+                for src in engine.sources_for_rule(rule)
+            ],
+        }
+        if scope == "platform":
+            item["platforms"] = [p.get("id") for p in engine.platforms_of(rule)]
+            item["platform_names"] = [p.get("name") for p in engine.platforms_of(rule)]
+        out.append(item)
+    return out
+
+
+def format_json(
+    text: str,
+    matches: list[dict],
+    engine: Engine,
+    platform_matches: list[dict] | None = None,
+    platforms_checked: list[dict] | None = None,
+) -> str:
     meta = engine.meta
     s = engine.summarize(matches)
     draft = engine.build_rewrite(text, matches)
@@ -330,28 +491,7 @@ def format_json(text: str, matches: list[dict], engine: Engine) -> str:
         "tool": {"name": meta.get("name"), "version": meta.get("version"), "repo": meta.get("repo")},
         "input": {"chars": len(text)},
         "summary": s,
-        "matches": [
-            {
-                "start": m["start"],
-                "end": m["end"],
-                "text": m["text"],
-                "rule_id": m["rule"]["id"],
-                "term": m["rule"]["term"],
-                "category": m["rule"]["category"],
-                "category_name": engine.categories[m["rule"]["category"]]["name"],
-                "level": m["rule"]["level"],
-                "level_name": engine.levels[m["rule"]["level"]]["name"],
-                "advice": engine.advice_of(m["rule"]),
-                "basis": engine.basis_of(m["rule"]),
-                "rewrite": engine.expand_rewrite(m["rule"], m["text"]),
-                "exemption": engine.categories[m["rule"]["category"]].get("exemption", ""),
-                "sources": [
-                    {"id": src.get("id"), "short": src.get("short"), "name": src.get("name"), "url": src.get("url")}
-                    for src in engine.sources_for_rule(m["rule"])
-                ],
-            }
-            for m in matches
-        ],
+        "matches": _json_matches(matches, engine, "national"),
         "rewrite": {
             "text": draft["text"],
             "replaced": draft["replaced"],
@@ -359,6 +499,20 @@ def format_json(text: str, matches: list[dict], engine: Engine) -> str:
         },
         "disclaimer": meta.get("disclaimer", ""),
     }
+    if platform_matches is not None:
+        ps = engine.summarize(platform_matches)
+        pdraft = engine.build_rewrite(text, platform_matches)
+        payload["platforms_checked"] = [
+            {"id": p.get("id"), "name": p.get("name")} for p in (platforms_checked or [])
+        ]
+        payload["platform_summary"] = ps
+        payload["platform_matches"] = _json_matches(platform_matches, engine, "platform")
+        payload["platform_rewrite"] = {
+            "text": pdraft["text"],
+            "replaced": pdraft["replaced"],
+            "unresolved": pdraft["unresolved"],
+        }
+        payload["platform_disclaimer"] = engine.platform_meta.get("disclaimer", "")
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
@@ -366,14 +520,32 @@ def _md_escape(value: str) -> str:
     return str(value or "").replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
-def format_md(text: str, matches: list[dict], engine: Engine, include_rewrite: bool = True) -> str:
+def format_md(
+    text: str,
+    matches: list[dict],
+    engine: Engine,
+    include_rewrite: bool = True,
+    platform_matches: list[dict] | None = None,
+    platforms_checked: list[dict] | None = None,
+) -> str:
     meta = engine.meta
     s = engine.summarize(matches)
+    has_platform = platform_matches is not None
+    ps = engine.summarize(platform_matches) if has_platform else None
     lines = [
-        f"# 广告法违禁词检测报告",
+        "# 广告法违禁词检测报告",
         "",
         f"- 原文：{len(text)} 字",
-        f"- 命中：{s['total']} 处（高风险 {s['by_level']['high']} / 中风险 {s['by_level']['medium']} / 提示 {s['by_level']['low']}）",
+        f"- 广告法命中：{s['total']} 处（高风险 {s['by_level']['high']} / 中风险 {s['by_level']['medium']} / 提示 {s['by_level']['low']}）",
+    ]
+    if has_platform:
+        assert ps is not None
+        lines.append(
+            f"- 平台规则命中：{ps['total']} 处（高风险 {ps['by_level']['high']} / 中风险 {ps['by_level']['medium']} / 提示 {ps['by_level']['low']}）"
+        )
+        if platforms_checked:
+            lines.append("- 检测平台：" + "、".join(str(p.get("name", p.get("id"))) for p in platforms_checked))
+    lines += [
         f"- 工具：广告法违禁词检测器 v{meta.get('version', '?')}（本地离线运行，文案不上传）",
         "",
         "## 命中明细",
@@ -382,6 +554,14 @@ def format_md(text: str, matches: list[dict], engine: Engine, include_rewrite: b
     groups = group_matches(matches, engine)
     used_sources: list[dict] = []
     seen_src: set[str] = set()
+
+    def _collect_sources(rule: dict) -> None:
+        for src in engine.sources_for_rule(rule):
+            sid = src.get("id")
+            if sid and sid not in seen_src:
+                seen_src.add(sid)
+                used_sources.append(src)
+
     if not groups:
         lines.append("未发现命中词条。未命中不代表一定合规，请结合商品类别、资质与语境复核。")
     else:
@@ -390,13 +570,14 @@ def format_md(text: str, matches: list[dict], engine: Engine, include_rewrite: b
         for g in groups:
             r = g["rule"]
             rw = engine.expand_rewrite(r, g["first_text"])
+            cat = engine.category_of(r)
             lines.append(
                 "| "
                 + " | ".join(
                     [
                         engine.levels[r["level"]]["name"],
                         _md_escape(r["term"]),
-                        _md_escape(engine.categories[r["category"]]["name"]),
+                        _md_escape(cat.get("name", r["category"])),
                         f"×{g['count']}",
                         _md_escape(rw) if rw else "—",
                         _md_escape(engine.advice_of(r)),
@@ -405,11 +586,7 @@ def format_md(text: str, matches: list[dict], engine: Engine, include_rewrite: b
                 )
                 + " |"
             )
-            for src in engine.sources_for_rule(r):
-                sid = src.get("id")
-                if sid and sid not in seen_src:
-                    seen_src.add(sid)
-                    used_sources.append(src)
+            _collect_sources(r)
         if include_rewrite:
             draft = engine.build_rewrite(text, matches)
             lines += [
@@ -422,7 +599,55 @@ def format_md(text: str, matches: list[dict], engine: Engine, include_rewrite: b
                 draft["text"],
                 "```",
             ]
-    sources = used_sources if groups else [x for x in meta.get("sources", []) if isinstance(x, dict)]
+
+    pgroups = group_matches(platform_matches, engine) if has_platform else []
+    if has_platform:
+        lines += ["", "## 平台规则命中", ""]
+        if not pgroups:
+            lines.append("未发现平台规则命中词条。平台规则持续调整，请以平台最新公示为准。")
+        else:
+            lines.append("| 平台 | 等级 | 词条 | 类目 | 次数 | 建议替换 | 改写建议 | 规则依据 |")
+            lines.append("|---|---|---|---|---|---|---|---|")
+            for g in pgroups:
+                r = g["rule"]
+                rw = engine.expand_rewrite(r, g["first_text"])
+                cat = engine.category_of(r)
+                plats = " / ".join(str(p.get("name", p.get("id"))) for p in engine.platforms_of(r))
+                lines.append(
+                    "| "
+                    + " | ".join(
+                        [
+                            _md_escape(plats or "通用"),
+                            engine.levels[r["level"]]["name"],
+                            _md_escape(r["term"]),
+                            _md_escape(cat.get("name", r["category"])),
+                            f"×{g['count']}",
+                            _md_escape(rw) if rw else "—",
+                            _md_escape(engine.advice_of(r)),
+                            _md_escape(engine.basis_of(r)),
+                        ]
+                    )
+                    + " |"
+                )
+                _collect_sources(r)
+            if include_rewrite:
+                pdraft = engine.build_rewrite(text, platform_matches or [])
+                lines += [
+                    "",
+                    "## 平台规则改写稿（机器建议）",
+                    "",
+                    f"> 自动替换 {pdraft['replaced']} 处，仍有 {pdraft['unresolved']} 处需人工改写；平台规则改写稿仅处理平台规则命中，请与广告法改写稿结合并人工复核。",
+                    "",
+                    "```text",
+                    pdraft["text"],
+                    "```",
+                ]
+
+    has_any = bool(groups or pgroups)
+    if has_any:
+        sources = used_sources
+    else:
+        sources = [x for x in meta.get("sources", []) if isinstance(x, dict)]
     if sources:
         lines += ["", "## 依据来源", ""]
         for src in sources:
@@ -439,7 +664,10 @@ def format_md(text: str, matches: list[dict], engine: Engine, include_rewrite: b
             if src.get("note"):
                 line += f" — {src['note']}"
             lines.append(line)
-    lines += ["", "## 免责声明", "", f"> {meta.get('disclaimer', '')}", "", "由「广告法违禁词检测器」本地离线生成。", ""]
+    lines += ["", "## 免责声明", "", f"> {meta.get('disclaimer', '')}"]
+    if has_platform and engine.platform_meta.get("disclaimer"):
+        lines += ["", f"> 平台规则部分：{engine.platform_meta.get('disclaimer', '')}"]
+    lines += ["", "由「广告法违禁词检测器」本地离线生成。", ""]
     return "\n".join(lines)
 
 
@@ -459,7 +687,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-color", action="store_true", help="关闭终端颜色")
     parser.add_argument("--rewrite", action="store_true", help="在文本输出末尾附上自动改写稿（机器建议，需人工复核；json/md 始终包含）")
     parser.add_argument("--data", help="自定义词库 JSON 路径（默认 data/words.json）")
+    parser.add_argument("--platform-data", help="自定义平台规则 JSON 路径（默认 data/platforms.json）")
+    parser.add_argument("--platform", action="append", metavar="ID",
+                        help="仅检测指定平台的平台规则，可重复或用逗号分隔；all 表示全部（默认）；none 表示不检测平台规则")
+    parser.add_argument("--no-platform", action="store_true", help="跳过平台规则，仅检测广告法违禁词")
     parser.add_argument("--list-categories", action="store_true", help="列出全部类目 id 及词条数量后退出")
+    parser.add_argument("--list-platforms", action="store_true", help="列出全部平台 id、名称与规则数量后退出")
     parser.add_argument("--version", action="store_true", help="显示版本号后退出")
     return parser
 
@@ -476,8 +709,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     data_path = Path(args.data) if args.data else DEFAULT_DATA
+    platform_path = Path(args.platform_data) if args.platform_data else DEFAULT_PLATFORMS
+    if args.no_platform:
+        platform_path = None
     try:
-        engine = Engine.from_file(data_path)
+        engine = Engine.from_file(data_path, platform_path)
     except FileNotFoundError:
         print(f"✗ 找不到词库文件：{data_path}", file=sys.stderr)
         return 3
@@ -486,7 +722,8 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     if args.version:
-        print(f"adcheck v{engine.meta.get('version', '?')}（{engine.meta.get('name', '')}）")
+        platform_note = f" · {len(engine.platforms)} 个平台" if engine.platforms else ""
+        print(f"adcheck v{engine.meta.get('version', '?')}（{engine.meta.get('name', '')}{platform_note}）")
         return 0
 
     if args.list_categories:
@@ -494,13 +731,48 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{'ID':<12} {'类目':<14} 词条数")
         for c in engine.categories.values():
             print(f"{c['id']:<12} {c['name']:<12} {counts[c['id']]}")
+        if engine.platform_categories:
+            pcounts = Counter(r["category"] for r in engine.platform_rules)
+            print("")
+            print("平台规则类目：")
+            print(f"{'ID':<12} {'类目':<14} 词条数")
+            for c in engine.platform_categories.values():
+                print(f"{c['id']:<12} {c['name']:<12} {pcounts[c['id']]}")
+        return 0
+
+    if args.list_platforms:
+        pcounts = Counter(pid for r in engine.platform_rules for pid in r.get("platforms", []))
+        print(f"{'ID':<12} {'平台':<20} 规则数")
+        for p in engine.platforms.values():
+            print(f"{p['id']:<12} {p.get('short', p.get('name', '')):<18} {pcounts[p['id']]}")
         return 0
 
     if args.category:
-        unknown = [c for c in args.category if c not in engine.categories]
+        valid_cats = set(engine.categories) | (set(engine.platform_categories) if engine.platforms else set())
+        unknown = [c for c in args.category if c not in valid_cats]
         if unknown:
             print(f"✗ 未知类目：{', '.join(unknown)}（用 --list-categories 查看可选值）", file=sys.stderr)
             return 2
+
+    # 解析 --platform：默认全部平台；--no-platform / none 跳过平台规则
+    platform_ids: list[str] | None = None
+    platforms_checked: list[dict] | None = None
+    raw_platforms: list[str] = []
+    for item in args.platform or []:
+        raw_platforms.extend([x.strip() for x in item.split(",") if x.strip()])
+    if engine.platforms and not args.no_platform:
+        if not raw_platforms or "all" in raw_platforms:
+            platform_ids = list(engine.platforms.keys())
+        elif "none" in raw_platforms:
+            platform_ids = None
+        else:
+            unknown = [p for p in raw_platforms if p not in engine.platforms]
+            if unknown:
+                print(f"✗ 未知平台：{', '.join(unknown)}（用 --list-platforms 查看可选值）", file=sys.stderr)
+                return 2
+            platform_ids = list(dict.fromkeys(raw_platforms))
+        if platform_ids is not None:
+            platforms_checked = [engine.platforms[pid] for pid in platform_ids]
 
     text = read_text(args)
     if not text:
@@ -508,6 +780,16 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     matches = engine.find_matches(text, min_level=args.min_level, categories=args.category)
+    platform_matches = None
+    if platform_ids is not None:
+        platform_cats = [c for c in (args.category or []) if c in engine.platform_categories]
+        # 当用户只指定平台类目时按平台类目过滤；否则不限制平台规则类目（避免法源类目把平台规则全部过滤掉）
+        platform_matches = engine.find_platform_matches(
+            text,
+            min_level=args.min_level,
+            categories=platform_cats or None,
+            platforms=platform_ids,
+        )
 
     color = (
         args.format == "text"
@@ -517,15 +799,18 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.format == "json":
-        print(format_json(text, matches, engine))
+        print(format_json(text, matches, engine, platform_matches=platform_matches, platforms_checked=platforms_checked))
     elif args.format == "md":
-        print(format_md(text, matches, engine, include_rewrite=True))
+        print(format_md(text, matches, engine, include_rewrite=True,
+                        platform_matches=platform_matches, platforms_checked=platforms_checked))
     else:
-        print(format_text(text, matches, engine, color=color, show_rewrite=args.rewrite))
+        print(format_text(text, matches, engine, color=color, show_rewrite=args.rewrite,
+                          platform_matches=platform_matches, platforms_checked=platforms_checked))
 
     if args.fail_on != "never":
         threshold = LEVEL_WEIGHT[args.fail_on]
-        if any(LEVEL_WEIGHT[m["rule"]["level"]] >= threshold for m in matches):
+        all_hits = list(matches) + list(platform_matches or [])
+        if any(LEVEL_WEIGHT[m["rule"]["level"]] >= threshold for m in all_hits):
             return 1
     return 0
 

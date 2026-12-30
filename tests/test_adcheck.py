@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "words.json"
+PLATFORMS_PATH = ROOT / "data" / "platforms.json"
 HTML_PATH = ROOT / "index.html"
 
 _spec = importlib.util.spec_from_file_location("adcheck", ROOT / "cli" / "adcheck.py")
@@ -20,6 +21,7 @@ adcheck = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(adcheck)  # type: ignore[union-attr]
 
 DATA = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+PDATA = json.loads(PLATFORMS_PATH.read_text(encoding="utf-8"))
 DEMO = (
     "姐妹们冲！这款「焕颜修护精华」是药妆级配方，纯天然植物萃取，7天见效，28天美白淡斑，还能根治痘痘、淡化痘印。\n"
     "原价599，今天现价199，全网最低价，最后一天，错过再等一年！\n"
@@ -35,7 +37,8 @@ class LibraryTest(unittest.TestCase):
 
     def test_meta_and_counts(self) -> None:
         self.assertEqual(DATA["meta"]["rule_count"], len(self.rules))
-        self.assertEqual(DATA["meta"]["version"], "0.2.0")
+        self.assertEqual(DATA["meta"]["version"], "0.3.0")
+        self.assertEqual(PDATA["meta"]["version"], "0.3.0")
         self.assertGreaterEqual(len(self.rules), 300, "词库至少应有 300 条规则")
         self.assertIn("不构成法律意见", DATA["meta"]["disclaimer"])
         self.assertTrue(DATA["meta"]["sources"])
@@ -109,6 +112,8 @@ class LibraryTest(unittest.TestCase):
         html = HTML_PATH.read_text(encoding="utf-8")
         payload = json.dumps(DATA, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         self.assertIn("window.ADCHECK_DATA = " + payload + ";", html)
+        ppayload = json.dumps(PDATA, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        self.assertIn("window.ADCHECK_PLATFORMS = " + ppayload + ";", html)
         engine_src = (ROOT / "src" / "engine.js").read_text(encoding="utf-8").strip()
         self.assertIn("/* @adcheck-engine:start */\n" + engine_src + "\n/* @adcheck-engine:end */", html)
 
@@ -117,14 +122,73 @@ class LibraryTest(unittest.TestCase):
         payload = json.dumps(DATA, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         data_js = (ext / "data.js").read_text(encoding="utf-8")
         self.assertIn("window.ADCHECK_DATA = " + payload + ";", data_js)
+        ppayload = json.dumps(PDATA, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        plat_js = (ext / "platforms.js").read_text(encoding="utf-8")
+        self.assertIn("window.ADCHECK_PLATFORMS = " + ppayload + ";", plat_js)
         engine_src = (ROOT / "src" / "engine.js").read_text(encoding="utf-8")
         self.assertEqual((ext / "engine.js").read_text(encoding="utf-8").split("\n", 1)[1], engine_src)
+        manifest = json.loads((ext / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], "0.3.0")
+        self.assertEqual(manifest["content_scripts"][0]["js"], ["engine.js", "data.js", "platforms.js", "content.js"])
+
+
+class PlatformLibraryTest(unittest.TestCase):
+    def test_platform_meta_and_schema(self) -> None:
+        self.assertEqual(PDATA["meta"]["platform_count"], len(PDATA["platforms"]))
+        self.assertEqual(PDATA["meta"]["platform_rule_count"], len(PDATA["rules"]))
+        self.assertEqual(len(PDATA["platforms"]), 10)
+        self.assertGreaterEqual(len(PDATA["rules"]), 100)
+        self.assertGreaterEqual(len(PDATA["sources"]), 30)
+        self.assertTrue(PDATA["meta"]["disclaimer"])
+        pids = [p["id"] for p in PDATA["platforms"]]
+        self.assertEqual(len(pids), len(set(pids)))
+        self.assertEqual(set(pids), {"xiaohongshu", "douyin", "wechat", "weibo", "bilibili", "zhihu", "kuaishou", "taobao", "jd", "pdd"})
+        sids = {s["id"] for s in PDATA["sources"]}
+        self.assertEqual(len(sids), len(PDATA["sources"]))
+        for s in PDATA["sources"]:
+            for key in ("id", "short", "name", "authority", "url", "note"):
+                self.assertTrue(s.get(key), f"平台来源缺少 {key}: {s}")
+            self.assertTrue(str(s["url"]).startswith(("http://", "https://")))
+        cids = {c["id"] for c in PDATA["categories"]}
+        levels = {l["id"] for l in PDATA["levels"]}
+        seen = set()
+        used_platforms = set()
+        for r in PDATA["rules"]:
+            for key in ("id", "term", "platforms", "category", "level", "basis", "source_ids", "rewrite"):
+                self.assertTrue(r.get(key), f"平台规则缺少 {key}: {r.get('id')}")
+            self.assertNotIn(r["id"], seen, f"平台规则重复 id: {r['id']}")
+            seen.add(r["id"])
+            self.assertIn(r["category"], cids)
+            self.assertIn(r["level"], levels)
+            self.assertTrue(set(r["platforms"]) <= set(pids), r["id"])
+            used_platforms.update(r["platforms"])
+            for sid in r["source_ids"]:
+                self.assertIn(sid, sids, f"{r['id']} 引用了未知来源 {sid}")
+            if r.get("pattern"):
+                import re
+                re.compile(r["pattern"])
+                re.compile(r["exclude"]) if r.get("exclude") else None
+                self.assertNotIn("(?<", r["pattern"], f"{r['id']} 使用了 lookbehind")
+            self.assertNotIn("\n", r["rewrite"])
+        self.assertEqual(used_platforms, set(pids), "每个平台都应至少有一条平台规则")
+        for p in PDATA["platforms"]:
+            self.assertIn(p["group"], {"内容社区", "电商平台"})
+
+    def test_platform_rules_by_platform(self) -> None:
+        by_platform = Counter()
+        for r in PDATA["rules"]:
+            for p in r["platforms"]:
+                by_platform[p] += 1
+        self.assertGreaterEqual(by_platform["xiaohongshu"], 15)
+        self.assertGreaterEqual(by_platform["taobao"], 20)
+        self.assertGreaterEqual(by_platform["jd"], 20)
+        self.assertGreaterEqual(by_platform["pdd"], 20)
 
 
 class EngineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.engine = adcheck.Engine(DATA)
+        cls.engine = adcheck.Engine(DATA, PDATA)
 
     def terms(self, text: str, **kw) -> list[str]:
         return [m["text"] for m in self.engine.find_matches(text, **kw)]
@@ -226,6 +290,143 @@ class EngineTest(unittest.TestCase):
         self.assertIn("## 依据来源", out)
         self.assertIn("明码标价和禁止价格欺诈规定", out)
 
+    # ---- v0.3 平台规则 ----
+    def test_platform_scope_filtering(self) -> None:
+        text = "姐妹们看我主页，加我微信领福利，评论区扣1"
+        xhs = {m["rule"]["id"] for m in self.engine.find_platform_matches(text, platforms=["xiaohongshu"])}
+        self.assertIn("xhs-001", xhs)
+        self.assertIn("xhs-005", xhs)
+        self.assertIn("xhs-017", xhs)
+        dy = {m["rule"]["id"] for m in self.engine.find_platform_matches(text, platforms=["douyin"])}
+        self.assertNotIn("xhs-001", dy)
+        self.assertIn("all-001", dy)
+        none = self.engine.find_platform_matches(text, platforms=["jd"])
+        self.assertFalse(any(m["rule"]["id"].startswith("xhs-") for m in none))
+        # 未指定平台时扫描全部平台
+        all_hits = {m["rule"]["id"] for m in self.engine.find_platform_matches(text)}
+        self.assertIn("xhs-001", all_hits)
+        self.assertIn("xhs-005", all_hits)
+        self.assertIn("xhs-017", all_hits)
+
+    def test_ecommerce_rules_scoped_to_marketplace(self) -> None:
+        text = "会员到手价199，好评返现"
+        tb = {m["rule"]["id"] for m in self.engine.find_platform_matches(text, platforms=["taobao"])}
+        jd = {m["rule"]["id"] for m in self.engine.find_platform_matches(text, platforms=["jd"])}
+        self.assertIn("tb-001", tb)
+        self.assertIn("ec-001", tb)
+        self.assertNotIn("tb-001", jd)
+        self.assertIn("ec-001", jd)
+        xhs = self.engine.find_platform_matches(text, platforms=["xiaohongshu"])
+        self.assertEqual(xhs, [])
+
+    def test_platform_sources_and_metadata(self) -> None:
+        rule = next(r for r in PDATA["rules"] if r["id"] == "xhs-001")
+        srcs = self.engine.sources_for_rule(rule)
+        ids = [s["id"] for s in srcs]
+        self.assertIn("xhs-pgy-diversion", ids)
+        self.assertTrue(all(str(s["url"]).startswith(("http://", "https://")) for s in srcs))
+        self.assertEqual(self.engine.category_of(rule)["id"], rule["category"])
+        plats = self.engine.platforms_of(rule)
+        self.assertEqual([p["id"] for p in plats], rule["platforms"])
+        self.assertIn("xiaohongshu", self.engine.platforms)
+        self.assertTrue(self.engine.exemption_of(rule))
+
+    def test_platform_literal_rewrites_do_not_self_hit(self) -> None:
+        bad = []
+        for r in PDATA["rules"]:
+            if r.get("pattern"):
+                continue
+            hits = self.engine.find_platform_matches(r["rewrite"], platforms=r["platforms"])
+            same = [h for h in hits if h["rule"]["id"] == r["id"]]
+            if same:
+                bad.append(f"{r['id']}（{r['term']}）→ {r['rewrite']}")
+        self.assertEqual(bad, [], f"平台规则改写后仍命中自身：{bad[:5]}")
+
+    def test_platform_rewrite_report(self) -> None:
+        text = "姐妹们看我主页，加我微信领福利，7天见效"
+        national = self.engine.find_matches(text)
+        plat = self.engine.find_platform_matches(text, platforms=["xiaohongshu"])
+        self.assertTrue(national and plat)
+        combined = sorted(national + plat, key=lambda m: m["start"])
+        draft = self.engine.build_rewrite(text, combined)
+        self.assertEqual(draft["replaced"] + draft["unresolved"], len(national) + len(plat))
+        self.assertNotIn("加我微信", draft["text"])
+        self.assertNotIn("7天见效", draft["text"])
+
+
+class PlatformCliTest(unittest.TestCase):
+    def run_cli(self, argv: list[str]) -> tuple[int, str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = adcheck.main(argv)
+        return code, buf.getvalue()
+
+    def test_cli_platform_default_all(self) -> None:
+        code, out = self.run_cli(["小红书笔记：姐妹们看我主页，加我微信领福利，评论区扣1", "--format", "json"])
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertEqual(len(payload["platforms_checked"]), len(PDATA["platforms"]))
+        self.assertGreaterEqual(payload["platform_summary"]["total"], 3)
+        ids = {m["rule_id"] for m in payload["platform_matches"]}
+        self.assertIn("xhs-001", ids)
+        self.assertIn("xhs-005", ids)
+        xhs = next(m for m in payload["platform_matches"] if m["rule_id"] == "xhs-001")
+        self.assertEqual(xhs["scope"], "platform")
+        self.assertIn("xiaohongshu", xhs["platforms"])
+        self.assertTrue(xhs["sources"])
+        self.assertTrue(payload["platform_rewrite"]["text"])
+
+    def test_cli_platform_filter_limits_rules(self) -> None:
+        text = "姐妹们看我主页，加我微信领福利"
+        code, out = self.run_cli([text, "--format", "json", "--platform", "douyin"])
+        payload = json.loads(out)
+        self.assertEqual(code, 0)
+        ids = {m["rule_id"] for m in payload["platform_matches"]}
+        self.assertNotIn("xhs-001", ids)
+        self.assertIn("all-001", ids)
+        code, out = self.run_cli([text, "--format", "json", "--platform", "xiaohongshu"])
+        ids = {m["rule_id"] for m in json.loads(out)["platform_matches"]}
+        self.assertIn("xhs-001", ids)
+        self.assertIn("xhs-005", ids)
+        code, out = self.run_cli([text, "--format", "json", "--platform", "xiaohongshu,taobao"])
+        self.assertEqual(len(json.loads(out)["platforms_checked"]), 2)
+        self.assertEqual({p["id"] for p in json.loads(out)["platforms_checked"]}, {"xiaohongshu", "taobao"})
+
+    def test_cli_no_platform_disables_platform_rules(self) -> None:
+        code, out = self.run_cli(["看我主页", "--format", "json", "--no-platform"])
+        payload = json.loads(out)
+        self.assertEqual(code, 0)
+        self.assertNotIn("platform_summary", payload)
+        self.assertEqual(payload.get("platform_matches", []), [])
+        # 关闭平台规则后，仅平台命中的文案不应触发 --fail-on
+        code, _ = self.run_cli(["看我主页", "--fail-on", "high", "--no-platform"])
+        self.assertEqual(code, 0)
+        # 默认开启平台规则时，高风险平台命中触发 --fail-on
+        code, _ = self.run_cli(["看我主页", "--fail-on", "high"])
+        self.assertEqual(code, 1)
+
+    def test_cli_platform_markdown_and_text(self) -> None:
+        code, out = self.run_cli(["姐妹们看我主页，加我微信领福利，7天见效", "--format", "md"])
+        self.assertEqual(code, 0)
+        self.assertIn("## 平台规则命中", out)
+        self.assertIn("小红书", out)
+        self.assertIn("看我主页", out)
+        self.assertIn("平台规则改写稿", out)
+        self.assertIn("小红书蒲公英内容合作规范", out)
+        code, out = self.run_cli(["看我主页", "--no-color", "--platform", "xiaohongshu", "--rewrite"])
+        self.assertEqual(code, 0)
+        self.assertIn("平台规则", out)
+        self.assertIn("小红书", out)
+        self.assertIn("平台规则自动改写稿", out)
+
+    def test_cli_list_platforms(self) -> None:
+        code, out = self.run_cli(["--list-platforms"])
+        self.assertEqual(code, 0)
+        for pid in ("xiaohongshu", "douyin", "wechat", "taobao", "jd", "pdd"):
+            self.assertIn(pid, out)
+        self.assertIn("规则数", out)
+        self.assertIn("27", out)  # 淘宝/天猫含电商通用规则后的规则数
+
 
 class CliTest(unittest.TestCase):
     def run_cli(self, argv: list[str]) -> tuple[int, str]:
@@ -287,7 +488,8 @@ class CliTest(unittest.TestCase):
         self.assertIn("absolute", out)
         code, out = self.run_cli(["--version"])
         self.assertEqual(code, 0)
-        self.assertIn("v0.2.0", out)
+        self.assertIn("v0.3.0", out)
+        self.assertIn("10 个平台", out)
 
     def test_no_input_returns_usage_error(self) -> None:
         code, _ = self.run_cli([])

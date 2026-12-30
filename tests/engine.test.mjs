@@ -11,14 +11,16 @@ const ROOT = path.resolve(__dirname, '..');
 const require = createRequire(import.meta.url);
 const ADCheckEngine = require(path.join(ROOT, 'src', 'engine.js'));
 const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'words.json'), 'utf8'));
-const engine = ADCheckEngine.create(DATA);
+const PDATA = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'platforms.json'), 'utf8'));
+const engine = ADCheckEngine.create(DATA, PDATA);
 
 const DEMO = '姐妹们冲！这款「焕颜修护精华」是药妆级配方，纯天然植物萃取，7天见效，28天美白淡斑，还能根治痘痘、淡化痘印。\n' +
   '原价599，今天现价199，全网最低价，最后一天，错过再等一年！\n' +
   '无刺激、零添加，100%安全，闭眼入不踩雷～';
 
 test('词库与版本信息', () => {
-  assert.equal(engine.meta.version, '0.2.0');
+  assert.equal(engine.meta.version, '0.3.0');
+  assert.equal(PDATA.meta.version, '0.3.0');
   assert.equal(engine.rules.length, engine.meta.rule_count);
   assert.ok(engine.rules.filter((r) => r.rewrite).length >= 400);
   assert.ok(engine.categories.every((c) => Array.isArray(c.source_ids) && c.source_ids.length && c.exemption));
@@ -121,11 +123,126 @@ test('buildMarkdownReport 审稿报告', () => {
   assert.ok(md.includes('2026-12-30'));
 });
 
+test('v0.3 平台数据加载与基本统计', () => {
+  assert.equal(engine.platforms.length, 10);
+  assert.equal(engine.platformRules.length, PDATA.rules.length);
+  assert.equal(engine.platformCategories.length, PDATA.categories.length);
+  assert.equal(engine.platformSources.length, PDATA.sources.length);
+  assert.ok(engine.platformRules.length >= 100);
+  const ids = new Set(engine.platformRules.map((r) => r.id));
+  assert.equal(ids.size, engine.platformRules.length);
+  for (const r of engine.platformRules) {
+    assert.ok(Array.isArray(r.platforms) && r.platforms.length, `${r.id} 缺少 platforms`);
+    for (const p of r.platforms) assert.ok(engine.platformMap[p], `${r.id} 平台未知：${p}`);
+    assert.ok(engine.categoryOf(r).name, `${r.id} 缺少类目`);
+    assert.ok(engine.sourcesForRule(r).length, `${r.id} 缺少来源`);
+    assert.ok(engine.sourcesForRule(r).every((s) => /^https?:\/\//.test(s.url)));
+  }
+});
+
+test('v0.3 平台规则按平台过滤', () => {
+  const text = '姐妹们看我主页，加我微信领福利，评论区扣1';
+  const xhs = engine.findPlatformMatches(text, { platforms: ['xiaohongshu'] });
+  const xhsIds = new Set(xhs.map((m) => m.rule.id));
+  assert.ok(xhsIds.has('xhs-001'));
+  assert.ok(xhsIds.has('xhs-005'));
+  assert.ok(xhsIds.has('xhs-017'));
+  const dyIds = new Set(engine.findPlatformMatches(text, { platforms: ['douyin'] }).map((m) => m.rule.id));
+  assert.ok(!dyIds.has('xhs-001'));
+  assert.ok(dyIds.has('all-001'));
+  const allIds = new Set(engine.findPlatformMatches(text).map((m) => m.rule.id));
+  assert.ok(allIds.has('xhs-001'));
+  assert.ok(allIds.has('xhs-005'));
+  assert.ok(allIds.has('xhs-017'));
+});
+
+test('v0.3 电商规则按平台隔离', () => {
+  const text = '会员到手价199，好评返现';
+  const tbIds = new Set(engine.findPlatformMatches(text, { platforms: ['taobao'] }).map((m) => m.rule.id));
+  const jdIds = new Set(engine.findPlatformMatches(text, { platforms: ['jd'] }).map((m) => m.rule.id));
+  assert.ok(tbIds.has('tb-001'));
+  assert.ok(tbIds.has('ec-001'));
+  assert.ok(!jdIds.has('tb-001'));
+  assert.ok(jdIds.has('ec-001'));
+  assert.equal(engine.findPlatformMatches(text, { platforms: ['xiaohongshu'] }).length, 0);
+});
+
+test('v0.3 findAll 合并国家法与平台命中并去重', () => {
+  const text = '姐妹们看我主页，加我微信领福利，7天见效';
+  const all = engine.findAll(text, { platforms: ['xiaohongshu'] });
+  const nat = all.filter((m) => m.scope === 'national');
+  const plat = all.filter((m) => m.scope === 'platform');
+  assert.ok(nat.length > 0);
+  assert.ok(plat.some((m) => m.rule.id === 'xhs-001'));
+  assert.ok(plat.every((m) => m.scope === 'platform'));
+  // 仅开启广告法扫描时不会混入平台规则
+  const natOnly = engine.findMatches(text);
+  assert.ok(natOnly.length > 0 && natOnly.every((m) => !m.rule.platforms));
+  // 不传平台过滤时扫描全部平台，同位置优先保留更具体的平台规则
+  const allPlatforms = engine.findAll(text, { platforms: [] }).filter((m) => m.scope === 'platform');
+  assert.ok(allPlatforms.some((m) => m.rule.id === 'xhs-001'));
+  assert.ok(!allPlatforms.some((m) => m.rule.id === 'all-001'));
+  // 位置不重叠
+  const sorted = all.slice().sort((a, b) => a.start - b.start);
+  for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i].start >= sorted[i - 1].end);
+});
+
+test('v0.3 平台规则 API：platformsOf / categoryOf / sourcesForRule', () => {
+  const rule = engine.platformRules.find((r) => r.id === 'xhs-001');
+  assert.deepEqual(engine.platformsOf(rule).map((p) => p.id), rule.platforms);
+  assert.equal(engine.categoryOf(rule).id, rule.category);
+  const srcIds = engine.sourcesForRule(rule).map((s) => s.id);
+  assert.ok(srcIds.includes('xhs-pgy-diversion'));
+  assert.equal(engine.sourceById('xhs-community').id, 'xhs-community');
+  assert.ok(engine.exemptionOf(rule));
+  const tbRule = engine.platformRules.find((r) => r.id === 'tb-001');
+  const tbPlatforms = engine.platformsOf(tbRule).map((p) => p.id);
+  assert.ok(tbPlatforms.includes('taobao'));
+});
+
+test('v0.3 所有平台字面规则 rewrite 替换后不再命中自身', () => {
+  const bad = [];
+  for (const rule of engine.platformRules) {
+    if (rule.pattern || !rule.rewrite) continue;
+    const hits = engine.findPlatformMatches(rule.rewrite, { platforms: rule.platforms });
+    if (hits.some((h) => h.rule.id === rule.id)) bad.push(`${rule.id} → ${rule.rewrite}`);
+  }
+  assert.deepEqual(bad, [], `平台规则改写后仍命中：${bad.slice(0, 5).join('; ')}`);
+});
+
+test('v0.3 平台报告：纯文本与 Markdown 含平台明细/来源/免责声明', () => {
+  const text = '姐妹们看我主页，加我微信领福利，7天见效';
+  const all = engine.findAll(text, { platforms: ['xiaohongshu'] });
+  const nat = all.filter((m) => m.scope === 'national');
+  const plat = all.filter((m) => m.scope === 'platform');
+  const report = engine.buildTextReport(text, nat, plat);
+  assert.ok(report.includes('平台规则命中'));
+  assert.ok(report.includes('小红书'));
+  assert.ok(report.includes('xhs-001') || report.includes('看我主页'));
+  const md = engine.buildMarkdownReport(text, nat, { generatedAt: '2026-12-30', platformMatches: plat, platformNames: ['小红书'] });
+  assert.ok(md.includes('平台规则命中明细'));
+  assert.ok(md.includes('小红书'));
+  assert.ok(md.includes('平台规则改写稿'));
+  assert.ok(md.includes('## 依据来源'));
+  assert.ok(md.includes('小红书蒲公英内容合作规范'));
+  assert.ok(md.includes('## 免责声明'));
+});
+
+test('v0.3 平台改写稿：替换与未解决计数一致', () => {
+  const text = '姐妹们看我主页，加我微信领福利，7天见效';
+  const matches = engine.findAll(text, { platforms: ['xiaohongshu'] });
+  const rw = engine.buildRewrite(text, matches);
+  assert.equal(rw.replaced + rw.unresolved, matches.length);
+  assert.ok(!rw.text.includes('加我微信'));
+  assert.ok(!rw.text.includes('7天见效'));
+  assert.equal(rw.segments.map((s) => s.text).join(''), rw.text);
+});
+
 test('无命中时报告仍包含免责声明与未命中提示', () => {
   const text = '今天天气不错';
   assert.equal(engine.findMatches(text).length, 0);
   const md = engine.buildMarkdownReport(text, [], {});
-  assert.ok(md.includes('未发现命中词条'));
+  assert.ok(md.includes('未发现广告法命中词条'));
   assert.ok(md.includes('## 依据来源'));
   assert.ok(md.includes('## 免责声明'));
 });

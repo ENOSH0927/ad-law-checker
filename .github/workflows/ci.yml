@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 校验词库并确认网页数据已同步
+        run: python tools/build.py --check
+      - name: 运行单元测试
+        run: python -m unittest discover -s tests -v
+      - name: 演示命令行检测
+        run: python cli/adcheck.py "全网最低价，7天见效，签约保过！" --no-color || true

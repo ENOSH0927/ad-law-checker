@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>广告法违禁词检测器 · 极限词雷达</title>
+<meta name="description" content="粘贴广告文案，本地标出极限词与违禁词并给出改写建议。纯前端、零依赖、文案不上传、断网可用。">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23b43b24'/%3E%3Ctext x='32' y='42' font-size='28' text-anchor='middle' fill='%23fff8ec' font-family='serif' font-weight='700'%3E查%3C/text%3E%3C/svg%3E">
+<style>
+/* ============================================================
+   Design tokens
+   ============================================================ */
+:root {
+  --bg: #f4efe6;
+  --bg-deep: #ebe2d2;
+  --card: #fffdf8;
+  --card-soft: #fbf6ec;
+  --ink: #1e1b17;
+  --ink-soft: #3d382f;
+  --muted: #6f6659;
+  --faint: #9a9081;
+  --line: #ddd2bf;
+  --line-strong: #c8bba4;
+  --accent: #b43b24;
+  --accent-deep: #8c2b19;
+  --accent-wash: #f7e4dc;
+  --high: #b42318;
+  --high-ink: #7d1c12;
+  --high-bg: #fce7e3;
+  --high-line: #e9a79d;
+  --medium: #a85800;
+  --medium-ink: #7a4000;
+  --medium-bg: #fcefd6;
+  --medium-line: #e5c27e;
+  --low: #25655c;
+  --low-ink: #1c4c45;
+  --low-bg: #e0f0ec;
+  --low-line: #9ccbc1;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --shadow-card: 0 1px 0 rgba(255,255,255,.7) inset, 0 18px 40px -24px rgba(46,32,15,.35);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  --font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "SimSun", Georgia, serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Consolas, "Courier New", monospace;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 480px at 85% -80px, rgba(180, 59, 36, .10), transparent 60%),
+    radial-gradient(900px 400px at 0% 0%, rgba(37, 101, 92, .08), transparent 55%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: rgba(180, 59, 36, .18); }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent-deep); text-underline-offset: 3px; }
+:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+.skip-link {
+  position: absolute; left: 12px; top: -48px; z-index: 50;
+  background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 8px; text-decoration: none;
+  transition: top .15s ease;
+}
+.skip-link:focus { top: 12px; }
+
+.wrap { width: min(1080px, calc(100% - 40px)); margin: 0 auto; }
+
+/* ============================================================
+   Header
+   ============================================================ */
+.site-header {
+  position: relative;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.045) 0 1px, transparent 1px 14px),
+    linear-gradient(160deg, #23201b 0%, #191713 55%, #2a1c15 100%);
+  color: #f7f0e2;
+  padding: 44px 0 96px;
+  overflow: hidden;
+}
+.site-header::after {
+  content: "";
+  position: absolute; inset: auto -10% -1px -10%; height: 120px;
+  background: linear-gradient(to bottom, transparent, rgba(244,239,230,.0));
+  pointer-events: none;
+}
+.header-inner { position: relative; display: flex; gap: 28px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.brand { display: flex; gap: 22px; align-items: flex-start; max-width: 760px; }
+.brand-seal {
+  flex: none; width: 66px; height: 66px; margin-top: 4px;
+  display: grid; place-items: center;
+  background: var(--accent);
+  color: #fff6e8;
+  border-radius: 12px;
+  border: 2px solid #e9c4a8;
+  box-shadow: 0 0 0 3px var(--accent), 8px 8px 0 -2px rgba(0,0,0,.35);
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: 2px;
+  writing-mode: vertical-rl;
+  line-height: 1.05;
+}
+.brand-kicker { margin: 0 0 10px; font-size: 12px; letter-spacing: .22em; color: #d9b99a; text-transform: uppercase; }
+.site-header h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: clamp(30px, 5vw, 46px);
+  line-height: 1.16;
+  letter-spacing: .01em;
+  color: #fbf5e9;
+}
+.brand-sub { margin: 14px 0 0; color: #cfc4b1; font-size: 15.5px; max-width: 600px; }
+.privacy-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 9px 16px; margin-top: 6px;
+  border: 1px solid rgba(247, 240, 226, .28);
+  border-radius: 999px;
+  background: rgba(255, 250, 240, .06);
+  color: #e8dcc6; font-size: 13.5px; white-space: nowrap;
+}
+.privacy-pill svg { width: 15px; height: 15px; flex: none; }
+
+/* ============================================================
+   Editor card
+   ============================================================ */
+main { padding-bottom: 72px; }
+.editor-card {
+  position: relative; z-index: 2;
+  margin-top: -58px;
+  background: var(--card);
+  border: 1px solid rgba(210, 196, 173, .85);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 26px 26px 20px;
+}
+.editor-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.editor-head h2 { margin: 0; font-family: var(--font-serif); font-size: 20px; font-weight: 700; letter-spacing: .01em; }
+.stat-line { font-size: 13px; color: var(--muted); }
+.stat-line b { color: var(--accent-deep); font-weight: 600; }
+#input {
+  display: block; width: 100%; min-height: 230px; resize: vertical;
+  padding: 18px 20px;
+  background: #fffefb;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: 16.5px; line-height: 1.85;
+  color: var(--ink);
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+#input::placeholder { color: #a79c8c; }
+#input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(180, 59, 36, .10); }
+.editor-bar { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.editor-bar .hint { font-size: 13px; color: var(--muted); }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.btn {
+  border-radius: 11px; padding: 9px 18px; font-size: 14.5px; font-weight: 600;
+  border: 1px solid transparent;
+  transition: transform .12s ease, background .15s ease, border-color .15s ease, color .15s ease;
+  white-space: nowrap;
+}
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--accent); color: #fff8ee; border-color: var(--accent-deep); box-shadow: 0 6px 14px -8px rgba(140, 43, 25, .8); }
+.btn.primary:hover { background: var(--accent-deep); }
+.btn.ghost { background: transparent; color: var(--ink-soft); border-color: var(--line-strong); }
+.btn.ghost:hover { background: var(--card-soft); border-color: var(--muted); }
+.btn.small { padding: 6px 12px; font-size: 13px; border-radius: 9px; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* ============================================================
+   Results
+   ============================================================ */
+.results { margin-top: 26px; }
+.empty-state {
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: 30px 28px;
+  background: rgba(255, 253, 248, .55);
+  color: var(--muted);
+}
+.empty-state h3 { margin: 0 0 6px; font-family: var(--font-serif); color: var(--ink-soft); font-size: 18px; }
+.empty-state p { margin: 0 0 14px; font-size: 14.5px; max-width: 720px; }
+.empty-points { display: flex; gap: 10px; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; }
+.empty-points li {
+  font-size: 13px; padding: 6px 12px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--line); color: var(--ink-soft);
+}
+.empty-points li::before { content: "· "; color: var(--accent); font-weight: 700; }
+
+.summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 20px 24px;
+  box-shadow: var(--shadow-card);
+}
+.summary-eyebrow { margin: 0 0 4px; font-size: 12px; letter-spacing: .18em; color: var(--faint); text-transform: uppercase; }
+.summary-headline { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: clamp(20px, 2.6vw, 26px); line-height: 1.35; }
+.summary-headline .count { color: var(--accent-deep); font-size: 1.18em; }
+.summary-headline.clean { color: var(--low-ink); }
+.summary-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 13px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  border: 1px solid var(--line); background: var(--card-soft); color: var(--ink-soft);
+}
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.chip.high { background: var(--high-bg); border-color: var(--high-line); color: var(--high-ink); }
+.chip.high .dot { background: var(--high); }
+.chip.medium { background: var(--medium-bg); border-color: var(--medium-line); color: var(--medium-ink); }
+.chip.medium .dot { background: var(--medium); }
+.chip.low { background: var(--low-bg); border-color: var(--low-line); color: var(--low-ink); }
+.chip.low .dot { background: var(--low); }
+.chip.zero { opacity: .55; }
+.chip.all .dot { background: var(--ink); }
+
+/* paper with highlights */
+.paper {
+  margin-top: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 22px 26px 18px;
+  box-shadow: var(--shadow-card);
+}
+.paper-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.paper-head span:first-child { font-size: 12px; letter-spacing: .16em; color: var(--faint); text-transform: uppercase; }
+.paper-count { font-size: 12.5px; color: var(--muted); }
+.highlight-text {
+  white-space: pre-wrap; word-break: break-word;
+  font-size: 17px; line-height: 2.05; color: var(--ink-soft);
+  min-height: 54px; overflow-wrap: anywhere;
+}
+mark.hit {
+  background: var(--medium-bg);
+  color: inherit;
+  font-weight: 700;
+  padding: 1px 3px;
+  margin: 0 1px;
+  border-radius: 5px;
+  border-bottom: 2px solid var(--medium-line);
+  cursor: pointer;
+  transition: outline-color .12s ease, background .12s ease;
+  outline: 2px solid transparent;
+}
+mark.hit.level-high { background: var(--high-bg); border-bottom-color: var(--high); color: var(--high-ink); }
+mark.hit.level-medium { background: var(--medium-bg); border-bottom-color: var(--medium); color: var(--medium-ink); }
+mark.hit.level-low { background: var(--low-bg); border-bottom-color: var(--low); color: var(--low-ink); }
+mark.hit:hover { outline-color: currentColor; }
+mark.hit.flash { animation: pulse .9s ease 2; }
+@keyframes pulse {
+  0%, 100% { outline-color: transparent; }
+  50% { outline-color: var(--accent); }
+}
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; border-bottom: 2px solid; }
+.legend .lg-high { background: var(--high-bg); border-color: var(--high); }
+.legend .lg-medium { background: var(--medium-bg); border-color: var(--medium); }
+.legend .lg-low { background: var(--low-bg); border-color: var(--low); }
+
+/* detail list */
+.detail-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 30px 0 14px; }
+.detail-head h3 { margin: 0; font-family: var(--font-serif); font-size: 21px; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.filter-btn {
+  border: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft);
+  border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.filter-btn:hover { background: var(--card); }
+.filter-btn.active { background: var(--ink); color: #fbf5e9; border-color: var(--ink); }
+
+.hit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.hit-card {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--medium);
+  border-radius: var(--radius-md);
+  padding: 18px 20px 14px;
+  box-shadow: 0 12px 26px -22px rgba(46, 32, 15, .45);
+  scroll-margin-top: 20px;
+  transition: box-shadow .16s ease, transform .16s ease;
+}
+.hit-card.level-high { border-left-color: var(--high); }
+.hit-card.level-medium { border-left-color: var(--medium); }
+.hit-card.level-low { border-left-color: var(--low); }
+.hit-card.flash { animation: cardflash 1s ease 2; }
+@keyframes cardflash {
+  0%, 100% { box-shadow: 0 12px 26px -22px rgba(46, 32, 15, .45); }
+  50% { box-shadow: 0 0 0 3px rgba(180, 59, 36, .35); }
+}
+.hit-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  border-radius: 6px; padding: 2px 8px; font-weight: 700; font-size: 12px; letter-spacing: .02em;
+}
+.badge.level-high { background: var(--high-bg); color: var(--high-ink); }
+.badge.level-medium { background: var(--medium-bg); color: var(--medium-ink); }
+.badge.level-low { background: var(--low-bg); color: var(--low-ink); }
+.hit-cat { color: var(--muted); }
+.hit-count { margin-left: auto; color: var(--muted); font-weight: 600; }
+.hit-term { margin: 10px 0 8px; font-size: 22px; font-family: var(--font-serif); font-weight: 700; line-height: 1.3; word-break: break-word; }
+.hit-sample { margin: -2px 0 10px; font-size: 13px; color: var(--muted); }
+.hit-sample code { font-family: var(--font-mono); font-size: 12px; background: var(--card-soft); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+.hit-advice, .hit-basis { margin: 0 0 8px; font-size: 14px; line-height: 1.72; color: var(--ink-soft); }
+.hit-advice .label, .hit-basis .label {
+  display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .05em;
+  color: var(--muted); background: var(--card-soft); border: 1px solid var(--line);
+  border-radius: 5px; padding: 0 6px; margin-right: 6px; transform: translateY(-1px);
+}
+.hit-basis { color: var(--muted); font-size: 13px; }
+.hit-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 10px; }
+.hit-foot .locate {
+  background: none; border: none; padding: 0; color: var(--accent-deep); font-weight: 600; font-size: 13px;
+}
+.hit-foot .locate:hover { text-decoration: underline; text-underline-offset: 3px; }
+.hit-foot .hit-pos { font-size: 12px; color: var(--faint); }
+
+/* ============================================================
+   Library
+   ============================================================ */
+section.block { margin-top: 46px; }
+.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.section-head h2 { margin: 0; font-family: var(--font-serif); font-size: clamp(22px, 3vw, 28px); line-height: 1.25; }
+.section-head p { margin: 0; font-size: 14px; color: var(--muted); max-width: 560px; }
+.library-tools { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+#lib-search {
+  flex: 1 1 240px; max-width: 360px; min-width: 200px;
+  padding: 10px 14px; border-radius: 11px; border: 1.5px solid var(--line); background: var(--card);
+  font-size: 14.5px;
+}
+#lib-search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(180, 59, 36, .10); }
+.cat-chips { display: flex; gap: 7px; flex-wrap: wrap; }
+.cat-chip {
+  border: 1px solid var(--line); background: rgba(255, 253, 248, .65); color: var(--ink-soft);
+  border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 600;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.cat-chip:hover { background: var(--card); border-color: var(--line-strong); }
+.cat-chip.active { background: var(--accent); border-color: var(--accent-deep); color: #fff8ee; }
+.cat-chip small { opacity: .72; font-weight: 500; margin-left: 3px; }
+.library-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr); gap: 16px; align-items: start; }
+.lib-list {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  padding: 14px; max-height: 460px; overflow: auto;
+  display: flex; flex-wrap: wrap; gap: 7px; align-content: flex-start;
+}
+.lib-empty { color: var(--muted); font-size: 14px; padding: 16px 6px; }
+.lib-item {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line); background: var(--card-soft); color: var(--ink-soft);
+  border-radius: 8px; padding: 5px 9px; font-size: 13.5px; line-height: 1.4;
+  transition: border-color .12s ease, background .12s ease, transform .12s ease;
+  max-width: 100%;
+}
+.lib-item:hover { border-color: var(--accent); background: #fff; transform: translateY(-1px); }
+.lib-item.selected { background: var(--accent-wash); border-color: var(--accent); color: var(--accent-deep); font-weight: 700; }
+.lib-item .ldot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.lib-item.lv-high .ldot { background: var(--high); }
+.lib-item.lv-medium .ldot { background: var(--medium); }
+.lib-item.lv-low .ldot { background: var(--low); }
+.lib-more { flex-basis: 100%; font-size: 12.5px; color: var(--muted); padding: 6px 4px 2px; }
+.lib-detail {
+  position: sticky; top: 16px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  padding: 20px 22px; min-height: 180px;
+  box-shadow: var(--shadow-card);
+}
+.lib-detail .placeholder { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
+.lib-detail h3 { margin: 10px 0 6px; font-family: var(--font-serif); font-size: 22px; line-height: 1.3; }
+.lib-detail .meta-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--muted); }
+.lib-detail .pattern-box { margin: 12px 0 0; font-family: var(--font-mono); font-size: 12px; background: var(--card-soft); border: 1px dashed var(--line-strong); border-radius: 8px; padding: 8px 10px; word-break: break-all; color: var(--ink-soft); }
+.lib-detail p { font-size: 14px; line-height: 1.75; margin: 12px 0 0; }
+.lib-detail p .label { font-weight: 700; color: var(--muted); font-size: 12px; letter-spacing: .05em; display: block; margin-bottom: 2px; }
+
+/* ============================================================
+   Sources & disclaimer
+   ============================================================ */
+.sources-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.source-card, .disclaimer-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 22px 24px;
+}
+.source-card h3, .disclaimer-card h3 { margin: 0 0 12px; font-family: var(--font-serif); font-size: 19px; }
+.source-list { list-style: none; margin: 0; padding: 0; }
+.source-list li { position: relative; padding: 8px 0 8px 18px; border-top: 1px dashed var(--line); font-size: 13.8px; line-height: 1.65; }
+.source-list li:first-child { border-top: none; padding-top: 2px; }
+.source-list li::before { content: ""; position: absolute; left: 2px; top: 16px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .75; }
+.source-list li:first-child::before { top: 10px; }
+.source-list .src-note { color: var(--muted); font-size: 12.8px; display: block; margin-top: 2px; }
+.source-list a { word-break: break-all; }
+.disclaimer-card { border-top: 4px solid var(--accent); background: linear-gradient(180deg, #fffaf3, var(--card)); }
+.disclaimer-card p { margin: 0 0 10px; font-size: 14px; line-height: 1.8; color: var(--ink-soft); }
+.disclaimer-card .fine { font-size: 12.5px; color: var(--muted); margin-bottom: 0; }
+.disclaimer-card strong { color: var(--accent-deep); }
+
+/* ============================================================
+   Footer
+   ============================================================ */
+.site-footer {
+  border-top: 1px solid var(--line);
+  padding: 26px 0 40px;
+  color: var(--muted); font-size: 13px;
+}
+.footer-inner { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: center; }
+.site-footer code { font-family: var(--font-mono); font-size: 12px; background: rgba(255,253,248,.8); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 860px) {
+  .hit-grid { grid-template-columns: 1fr; }
+  .library-layout, .sources-grid { grid-template-columns: 1fr; }
+  .lib-detail { position: static; }
+}
+@media (max-width: 600px) {
+  .wrap { width: calc(100% - 28px); }
+  .site-header { padding: 30px 0 84px; }
+  .brand { gap: 15px; }
+  .brand-seal { width: 52px; height: 52px; font-size: 19px; border-radius: 10px; }
+  .editor-card { padding: 20px 16px 16px; margin-top: -52px; border-radius: 16px; }
+  #input { min-height: 200px; padding: 14px 15px; font-size: 16px; }
+  .editor-bar .hint { display: none; }
+  .actions { width: 100%; }
+  .actions .btn { flex: 1; }
+  .summary { padding: 18px; }
+  .paper { padding: 18px 16px 14px; }
+  .highlight-text { font-size: 16px; line-height: 2; }
+  .privacy-pill { white-space: normal; }
+  .lib-list { max-height: 340px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#editor">跳到检测区</a>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <div class="brand">
+      <div class="brand-seal" aria-hidden="true">自查</div>
+      <div>
+        <p class="brand-kicker">AD LAW CHECKER · 开源 · 离线可用</p>
+        <h1>广告法违禁词检测器</h1>
+        <p class="brand-sub">也常被叫作「极限词雷达」。粘贴文案，当场标出风险词、给出改写建议与法律依据——所有检测都在你的浏览器里完成。</p>
+      </div>
+    </div>
+    <div class="privacy-pill" title="页面不加载任何外部脚本、字体或统计；断网也能用">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      纯本地运行 · 文案不上传
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ============ 检测区 ============ -->
+  <section class="editor-card" id="editor" aria-labelledby="editor-title">
+    <div class="editor-head">
+      <h2 id="editor-title">粘贴你的文案</h2>
+      <div class="stat-line" id="hero-stats"></div>
+    </div>
+    <label class="sr-only" for="input" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">待检测文案</label>
+    <textarea id="input" spellcheck="false" placeholder="把要发的朋友圈、小红书笔记、商品详情页或直播话术粘贴到这里，例如：&#10;这款面霜是全网最好的，纯天然无添加，7天见效，敏感肌放心用！"></textarea>
+    <div class="editor-bar">
+      <div class="hint">边改边测，无需联网；按 <strong>Ctrl / ⌘ + Enter</strong> 定位到检测结果。词库未命中 ≠ 一定合规，请结合语境判断。</div>
+      <div class="actions">
+        <button class="btn ghost" id="btn-demo" type="button">填入示例</button>
+        <button class="btn ghost" id="btn-clear" type="button">清空</button>
+        <button class="btn primary" id="btn-check" type="button">立即检测</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 结果 ============ -->
+  <section class="results" id="results" aria-live="polite">
+    <div class="empty-state" id="empty-state">
+      <h3>还没有可检测的内容</h3>
+      <p>把文案粘贴到上面的输入框，结果会实时出现在这里。也可以先点「填入示例」，看看一条典型的美妆种草文案会被标出什么。</p>
+      <ul class="empty-points">
+        <li>高亮命中词并分级：高风险 / 中风险 / 提示</li>
+        <li>每个词条给出可操作的改写建议与法律依据</li>
+        <li>词库和规则全部开源，可自行增补</li>
+      </ul>
+    </div>
+
+    <div id="result-body" hidden>
+      <div class="summary">
+        <div class="summary-main">
+          <p class="summary-eyebrow">检测结果</p>
+          <p class="summary-headline" id="summary-headline"></p>
+        </div>
+        <div class="summary-chips" id="summary-chips"></div>
+        <button class="btn ghost small" id="btn-copy" type="button">复制报告</button>
+      </div>
+
+      <article class="paper" aria-label="文案标注预览">
+        <div class="paper-head">
+          <span>文案标注预览</span>
+          <span class="paper-count" id="paper-count"></span>
+        </div>
+        <div class="highlight-text" id="highlight"></div>
+        <div class="legend" aria-hidden="true">
+          <span><i class="lg-high"></i>高风险</span>
+          <span><i class="lg-medium"></i>中风险</span>
+          <span><i class="lg-low"></i>提示</span>
+          <span>点击高亮词可跳到对应说明</span>
+        </div>
+      </article>
+
+      <div class="detail-head">
+        <h3>命中明细</h3>
+        <div class="filters" id="level-filters" role="group" aria-label="按风险等级筛选"></div>
+      </div>
+      <div class="hit-grid" id="hit-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ 词库 ============ -->
+  <section class="block" id="library" aria-labelledby="library-title">
+    <div class="section-head">
+      <h2 id="library-title">词库一览</h2>
+      <p id="library-sub"></p>
+    </div>
+    <div class="library-tools">
+      <input id="lib-search" type="search" placeholder="搜索词条、改写建议或依据…" aria-label="搜索词库">
+      <div class="cat-chips" id="lib-cats"></div>
+    </div>
+    <div class="library-layout">
+      <div class="lib-list" id="lib-list" aria-label="词条列表"></div>
+      <aside class="lib-detail" id="lib-detail" aria-live="polite">
+        <p class="placeholder">点击左侧任意词条，查看它的风险等级、改写建议与法律依据。</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ 依据与免责声明 ============ -->
+  <section class="block" id="sources" aria-labelledby="sources-title">
+    <div class="section-head">
+      <h2 id="sources-title">依据、来源与免责声明</h2>
+      <p>词库不是凭空写的：每条规则都能回溯到现行法律、行政法规、部门规章或国家标准。</p>
+    </div>
+    <div class="sources-grid">
+      <div class="source-card">
+        <h3>主要法律依据</h3>
+        <ul class="source-list" id="source-list"></ul>
+      </div>
+      <div class="disclaimer-card">
+        <h3>免责声明</h3>
+        <p id="disclaimer-text"></p>
+        <p class="fine">词库为开源社区整理，更新与纠错依赖每一位使用者。发现误报或漏报，欢迎在仓库提交 Issue 或 PR。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <span>© 2026 广告法违禁词检测器 <span id="footer-version"></span> · MIT License · 数据与规则见 <code>data/words.json</code></span>
+    <span>本地运行 · 零依赖 · 不收集任何数据</span>
+  </div>
+</footer>
+
+<!-- 词库数据（由 tools/build.py 从 data/words.json 自动写入，请勿手改） -->
+<script>
+/* @adcheck-data:start */
+window.ADCHECK_DATA = {"meta":{"name":"广告法违禁词检测器","repo":"ad-law-checker","version":"0.1.0","updated":"2026-12-30","rule_count":832,"disclaimer":"本工具仅作广告文案自查参考，不构成法律意见，也不能替代市场监管部门的认定或执业律师的意见。词库为开源社区整理，可能存在遗漏、滞后或误报；是否违法需结合商品或服务类别、资质、证据与具体语境判断。","sources":[{"name":"《中华人民共和国广告法》（2021年修正）","note":"第九条、第十六条至第十八条、第二十四条至第二十六条、第二十八条等"},{"name":"《广告绝对化用语执法指南》（市场监管总局，2023年）","url":"https://www.samr.gov.cn:8093/zw/zfxxgk/fdzdgknr/ggjgs/art/2023/art_64279265c896452f8f638f2de12b8003.html","note":"绝对化用语的认定与六类豁免情形"},{"name":"《化妆品标签管理办法》（国家药监局，2021年第77号公告）","url":"https://www.gov.cn/gongbao/content/2021/content_5631831.htm","note":"第十九条禁止标注与宣称情形"},{"name":"《化妆品通用标签》强制性国家标准（2026年12月29日发布，2029年1月实施）","note":"明确禁止“药妆”“快速美白”“零致敏”“食品级”等标注"},{"name":"《化妆品监督管理条例》（2021年施行）","note":"第三十七条：不得明示或暗示具有医疗作用"},{"name":"《药品、医疗器械、保健食品、特殊医学用途配方食品广告审查管理暂行办法》（2020年施行）","note":"“三品一械”广告审查与禁止情形"},{"name":"《食品安全法》及 GB 7718-2025《预包装食品标签通则》","note":"食品广告不得涉及疾病预防、治疗功能；“零添加”类用语限制（2027年3月16日实施）"},{"name":"《明码标价和禁止价格欺诈规定》（2022年施行）","note":"原价、划线价等被比较价格的要求"},{"name":"《房地产广告发布规定》","note":"不得承诺升值或投资回报、不得以时间表示距离等"}]},"levels":[{"id":"high","name":"高风险","desc":"涉嫌违反现行法律法规的明确禁止性规定，建议删除或改写"},{"id":"medium","name":"中风险","desc":"需结合商品类别、资质与证据判断，建议复核后使用"},{"id":"low","name":"提示","desc":"容易引发误解或争议的表述，建议补充依据或谨慎使用"}],"categories":[{"id":"absolute","name":"绝对化用语","basis":"《广告法》第九条第（三）项；《广告绝对化用语执法指南》（2023年）","advice":"删除绝对化表述；或改为有依据的具体描述（如“近三年全网销量”“经 XX 检测”），并注明时间、地域、统计口径与数据来源。"},{"id":"authority","name":"权威背书与特供","basis":"《广告法》第九条第（二）项；《商标法》第十四条；《关于严禁中央和国家机关使用“特供”“专供”等标识的通知》","advice":"不得借用国家机关、军队、特供等名义背书；“驰名商标”不得用于广告宣传；第三方推荐须有真实授权与依据，删去无法证明的“官方”“指定”。"},{"id":"medical","name":"医疗健康","basis":"《广告法》第十六条、第十七条、第十八条；《药品、医疗器械、保健食品、特殊医学用途配方食品广告审查管理暂行办法》","advice":"非医疗、药品、医疗器械广告不得涉及疾病治疗功能或使用医疗用语；医疗、药品、器械广告不得作功效、安全性断言或保证，不得说明治愈率、有效率，改为客观的成分、适用范围或遵医嘱提示。"},{"id":"beauty","name":"化妆品与美妆","basis":"《化妆品监督管理条例》第三十七条；《化妆品标签管理办法》第十九条；《化妆品通用标签》强制性国家标准（2026年12月发布，2029年1月实施）","advice":"化妆品不得明示或暗示医疗作用，不得作绝对化或功效保证；改用合规的功效宣称（如“有助于保湿”），美白祛斑、防晒、防脱发等特殊化妆品须标注注册证号。"},{"id":"food","name":"食品与标签","basis":"《广告法》第十七条、第十八条；《食品安全法》第七十三条；GB 7718-2025《预包装食品标签通则》","advice":"普通食品不得宣称疾病预防、治疗或保健功能；保健食品须有注册或备案并标注“本品不能代替药物”；标签用语须符合食品安全国家标准，不使用“零添加”等易引人误解的表述。"},{"id":"finance","name":"金融理财","basis":"《广告法》第二十五条","advice":"不得承诺保本、保收益或无风险；须显著提示“投资有风险，入市需谨慎”等风险说明，用客观历史数据替代收益承诺。"},{"id":"education","name":"教育培训","basis":"《广告法》第二十四条","advice":"不得对升学、通过考试、拿证或培训效果作保证性承诺，不得暗示考试机构或命题人员参与，不得利用受益者名义或形象作推荐；改为客观的课程与师资描述。"},{"id":"sale","name":"促销与价格","basis":"《广告法》第二十八条；《价格法》第十四条；《明码标价和禁止价格欺诈规定》","advice":"价格与促销表述须真实、可追溯：写明活动时间、适用范围与条件，被比较的“原价”应为促销前七日内的最低成交价，不得虚构优惠力度。"},{"id":"claim","name":"效果承诺与夸大宣传","basis":"《广告法》第二十八条；《反不正当竞争法》","advice":"删除无法验证的保证与夸大表述；改用有检测报告或数据支撑的客观描述，并完整说明测试条件、样本与时间。"},{"id":"realestate","name":"房地产广告","basis":"《广告法》第二十六条；《房地产广告发布规定》","advice":"房地产广告不得承诺升值或投资回报，不得以到达所需时间表示位置，不得承诺入学资格；面积、规划、配套信息须真实并注明来源。"},{"id":"folk","name":"迷信与不良导向","basis":"《广告法》第九条第（七）（八）项","advice":"避免迷信、低俗、违背社会良好风尚的内容，改用文化、工艺、设计等客观角度描述。"}],"rules":[{"id":"abs-001","term":"最好","category":"absolute","level":"high","advice":"改为“较好”“深受用户喜爱”等温和表达，或用可验证的具体数据替代。"},{"id":"abs-002","term":"最佳","category":"absolute","level":"high"},{"id":"abs-003","term":"最优","category":"absolute","level":"high"},{"id":"abs-004","term":"最优选","category":"absolute","level":"high"},{"id":"abs-005","term":"最优秀","category":"absolute","level":"high"},{"id":"abs-006","term":"最棒","category":"absolute","level":"high"},{"id":"abs-007","term":"最强","category":"absolute","level":"high"},{"id":"abs-008","term":"最便宜","category":"absolute","level":"high","advice":"改为具体活动价、适用范围与期限，避免与其他经营者作绝对比较。"},{"id":"abs-009","term":"最低价","category":"absolute","level":"high","advice":"改为具体活动价与条件，如“活动价 ¥99，12 月 1 日–7 日”；不要用“最低”作绝对比较。"},{"id":"abs-010","term":"最实惠","category":"absolute","level":"high"},{"id":"abs-011","term":"最划算","category":"absolute","level":"high"},{"id":"abs-012","term":"最高级","category":"absolute","level":"high"},{"id":"abs-013","term":"最高档","category":"absolute","level":"high"},{"id":"abs-014","term":"最高端","category":"absolute","level":"high"},{"id":"abs-015","term":"最顶级","category":"absolute","level":"high"},{"id":"abs-016","term":"最先进","category":"absolute","level":"high"},{"id":"abs-017","term":"最领先","category":"absolute","level":"high"},{"id":"abs-018","term":"最科学","category":"absolute","level":"high"},{"id":"abs-019","term":"最专业","category":"absolute","level":"high"},{"id":"abs-020","term":"最权威","category":"absolute","level":"high"},{"id":"abs-021","term":"最正宗","category":"absolute","level":"high"},{"id":"abs-022","term":"最地道","category":"absolute","level":"high"},{"id":"abs-023","term":"最受欢迎","category":"absolute","level":"high"},{"id":"abs-024","term":"最火爆","category":"absolute","level":"high"},{"id":"abs-025","term":"最热销","category":"absolute","level":"high"},{"id":"abs-026","term":"最畅销","category":"absolute","level":"high"},{"id":"abs-027","term":"最流行","category":"absolute","level":"high"},{"id":"abs-028","term":"最时尚","category":"absolute","level":"high"},{"id":"abs-029","term":"最新潮","category":"absolute","level":"high"},{"id":"abs-030","term":"最耐用","category":"absolute","level":"high"},{"id":"abs-031","term":"最安全","category":"absolute","level":"high","advice":"安全属断言性表述，叠加“最”风险更高；改为客观检测结果与适用人群说明。"},{"id":"abs-032","term":"最健康","category":"absolute","level":"high"},{"id":"abs-033","term":"最环保","category":"absolute","level":"high"},{"id":"abs-034","term":"最省电","category":"absolute","level":"high"},{"id":"abs-035","term":"最省油","category":"absolute","level":"high"},{"id":"abs-036","term":"最省心","category":"absolute","level":"high"},{"id":"abs-037","term":"最贴心","category":"absolute","level":"high"},{"id":"abs-038","term":"最有效","category":"absolute","level":"high","advice":"“有效”本身属功效断言，叠加“最”风险更高；改为客观功效测试结论并说明条件。"},{"id":"abs-039","term":"最快速","category":"absolute","level":"high"},{"id":"abs-040","term":"最快","category":"absolute","level":"high"},{"id":"abs-041","term":"最舒适","category":"absolute","level":"high"},{"id":"abs-042","term":"最柔软","category":"absolute","level":"high"},{"id":"abs-043","term":"最亲肤","category":"absolute","level":"high"},{"id":"abs-044","term":"最温和","category":"absolute","level":"high"},{"id":"abs-045","term":"最天然","category":"absolute","level":"high"},{"id":"abs-046","term":"最完美","category":"absolute","level":"high"},{"id":"abs-047","term":"最极致","category":"absolute","level":"high"},{"id":"abs-048","term":"最奢华","category":"absolute","level":"high"},{"id":"abs-049","term":"最给力","category":"absolute","level":"high"},{"id":"abs-050","term":"最无敌","category":"absolute","level":"high"},{"id":"abs-051","term":"最牛","category":"absolute","level":"high"},{"id":"abs-052","term":"最绝","category":"absolute","level":"high"},{"id":"abs-053","term":"最靠谱","category":"absolute","level":"high"},{"id":"abs-054","term":"最良心","category":"absolute","level":"high"},{"id":"abs-055","term":"最实在","category":"absolute","level":"high"},{"id":"abs-056","term":"最超值","category":"absolute","level":"high"},{"id":"abs-057","term":"最热卖","category":"absolute","level":"high"},{"id":"abs-058","term":"最抢手","category":"absolute","level":"high"},{"id":"abs-059","term":"最值得","category":"absolute","level":"high"},{"id":"abs-060","term":"最推荐","category":"absolute","level":"high"},{"id":"abs-061","term":"最火","category":"absolute","level":"high"},{"id":"abs-062","term":"国家级","category":"absolute","level":"high","advice":"删除；确有国家标准分级或评定的，须写明评定机构、依据与有效期（《执法指南》第六条）。"},{"id":"abs-063","term":"世界级","category":"absolute","level":"high"},{"id":"abs-064","term":"全球级","category":"absolute","level":"high"},{"id":"abs-065","term":"国际级","category":"absolute","level":"high"},{"id":"abs-066","term":"大师级","category":"absolute","level":"high"},{"id":"abs-067","term":"史诗级","category":"absolute","level":"high"},{"id":"abs-068","term":"神级","category":"absolute","level":"high"},{"id":"abs-069","term":"殿堂级","category":"absolute","level":"high"},{"id":"abs-070","term":"顶级","category":"absolute","level":"high"},{"id":"abs-071","term":"顶尖","category":"absolute","level":"high"},{"id":"abs-072","term":"极品","category":"absolute","level":"high"},{"id":"abs-073","term":"至尊","category":"absolute","level":"high"},{"id":"abs-074","term":"至臻","category":"absolute","level":"high"},{"id":"abs-075","term":"极致","category":"absolute","level":"high"},{"id":"abs-076","term":"巅峰","category":"absolute","level":"high"},{"id":"abs-077","term":"天花板","category":"absolute","level":"high"},{"id":"abs-078","term":"封神","category":"absolute","level":"high"},{"id":"abs-079","term":"无敌","category":"absolute","level":"high"},{"id":"abs-080","term":"所向披靡","category":"absolute","level":"high"},{"id":"abs-081","term":"无与伦比","category":"absolute","level":"high"},{"id":"abs-082","term":"无懈可击","category":"absolute","level":"high"},{"id":"abs-083","term":"完美无瑕","category":"absolute","level":"high"},{"id":"abs-084","term":"独一无二","category":"absolute","level":"high"},{"id":"abs-085","term":"绝无仅有","category":"absolute","level":"high"},{"id":"abs-086","term":"仅此一家","category":"absolute","level":"high"},{"id":"abs-087","term":"仅此一款","category":"absolute","level":"high"},{"id":"abs-088","term":"唯一","category":"absolute","level":"high"},{"id":"abs-089","term":"唯一指定","category":"absolute","level":"high"},{"id":"abs-090","term":"唯一官方","category":"absolute","level":"high"},{"id":"abs-091","term":"唯一授权","category":"absolute","level":"high"},{"id":"abs-092","term":"全网唯一","category":"absolute","level":"high"},{"id":"abs-093","term":"全国唯一","category":"absolute","level":"high"},{"id":"abs-094","term":"全球唯一","category":"absolute","level":"high"},{"id":"abs-095","term":"独家","category":"absolute","level":"high"},{"id":"abs-096","term":"全网独家","category":"absolute","level":"high"},{"id":"abs-097","term":"独家首发","category":"absolute","level":"high"},{"id":"abs-098","term":"全球首发","category":"absolute","level":"high"},{"id":"abs-099","term":"全国首发","category":"absolute","level":"high"},{"id":"abs-100","term":"全球首款","category":"absolute","level":"high"},{"id":"abs-101","term":"全国首款","category":"absolute","level":"high"},{"id":"abs-102","term":"世界首创","category":"absolute","level":"high"},{"id":"abs-103","term":"全球首创","category":"absolute","level":"high"},{"id":"abs-104","term":"国内首创","category":"absolute","level":"high"},{"id":"abs-105","term":"行业首创","category":"absolute","level":"high"},{"id":"abs-106","term":"全国首创","category":"absolute","level":"high"},{"id":"abs-107","term":"填补国内空白","category":"absolute","level":"high"},{"id":"abs-108","term":"填补行业空白","category":"absolute","level":"high"},{"id":"abs-109","term":"史无前例","category":"absolute","level":"high"},{"id":"abs-110","term":"前所未有","category":"absolute","level":"high"},{"id":"abs-111","term":"空前绝后","category":"absolute","level":"high"},{"id":"abs-112","term":"首屈一指","category":"absolute","level":"high"},{"id":"abs-113","term":"数一数二","category":"absolute","level":"high"},{"id":"abs-114","term":"遥遥领先","category":"absolute","level":"high"},{"id":"abs-115","term":"一骑绝尘","category":"absolute","level":"high"},{"id":"abs-116","term":"行业标杆","category":"absolute","level":"high"},{"id":"abs-117","term":"行业典范","category":"absolute","level":"high"},{"id":"abs-118","term":"行业翘楚","category":"absolute","level":"high"},{"id":"abs-119","term":"行业领导者","category":"absolute","level":"high"},{"id":"abs-120","term":"领军品牌","category":"absolute","level":"high"},{"id":"abs-121","term":"领导品牌","category":"absolute","level":"high"},{"id":"abs-122","term":"领导者","category":"absolute","level":"high"},{"id":"abs-123","term":"领航者","category":"absolute","level":"high"},{"id":"abs-124","term":"领跑者","category":"absolute","level":"high"},{"id":"abs-125","term":"全球领先","category":"absolute","level":"high"},{"id":"abs-126","term":"世界领先","category":"absolute","level":"high"},{"id":"abs-127","term":"国际领先","category":"absolute","level":"high"},{"id":"abs-128","term":"国内领先","category":"absolute","level":"high"},{"id":"abs-129","term":"全国领先","category":"absolute","level":"high"},{"id":"abs-130","term":"行业领先","category":"absolute","level":"high"},{"id":"abs-131","term":"领先全球","category":"absolute","level":"high"},{"id":"abs-132","term":"销量冠军","category":"absolute","level":"high"},{"id":"abs-133","term":"销量第一","category":"absolute","level":"high","advice":"若有权威统计来源，可限定时间、地域、范围并注明出处（《执法指南》第六条第（六）项）；否则删除。"},{"id":"abs-134","term":"销量王","category":"absolute","level":"high"},{"id":"abs-135","term":"人气王","category":"absolute","level":"high"},{"id":"abs-136","term":"口碑王","category":"absolute","level":"high"},{"id":"abs-137","term":"性价比之王","category":"absolute","level":"high"},{"id":"abs-138","term":"性价比第一","category":"absolute","level":"high"},{"id":"abs-139","term":"口碑第一","category":"absolute","level":"high"},{"id":"abs-140","term":"推荐率第一","category":"absolute","level":"high"},{"id":"abs-141","term":"全国销量第一","category":"absolute","level":"high"},{"id":"abs-142","term":"全球销量第一","category":"absolute","level":"high"},{"id":"abs-143","term":"全网销量第一","category":"absolute","level":"high"},{"id":"abs-144","term":"市场占有率第一","category":"absolute","level":"high"},{"id":"abs-145","term":"行业第一","category":"absolute","level":"high"},{"id":"abs-146","term":"国内第一","category":"absolute","level":"high"},{"id":"abs-147","term":"全球第一","category":"absolute","level":"high"},{"id":"abs-148","term":"世界第一","category":"absolute","level":"high"},{"id":"abs-149","term":"全国第一","category":"absolute","level":"high"},{"id":"abs-150","term":"中国第一","category":"absolute","level":"high"},{"id":"abs-151","term":"亚洲第一","category":"absolute","level":"high"},{"id":"abs-152","term":"全网第一","category":"absolute","level":"high"},{"id":"abs-153","term":"排名第一","category":"absolute","level":"high"},{"id":"abs-154","term":"全网最低价","category":"absolute","level":"high","advice":"改为具体活动价、适用范围与期限；无法证明全网最低则删除。"},{"id":"abs-155","term":"全网最低","category":"absolute","level":"high"},{"id":"abs-156","term":"全国最低","category":"absolute","level":"high"},{"id":"abs-157","term":"全城最低","category":"absolute","level":"high"},{"id":"abs-158","term":"同城最低","category":"absolute","level":"high"},{"id":"abs-159","term":"史上最低价","category":"absolute","level":"high"},{"id":"abs-160","term":"首选","category":"absolute","level":"high","advice":"改为“热门选择”“很多用户选择”等非排他性表述。"},{"id":"abs-161","term":"万能","category":"absolute","level":"high"},{"id":"abs-162","term":"万能神器","category":"absolute","level":"medium"},{"id":"abs-163","term":"神器","category":"absolute","level":"medium"},{"id":"abs-164","term":"必备神器","category":"absolute","level":"medium"},{"id":"abs-165","term":"闭眼入","category":"absolute","level":"medium","advice":"删去“闭眼入/闭眼买/无脑入”等诱导性断言，改为客观卖点、适用人群与不适用提示。"},{"id":"abs-166","term":"闭眼买","category":"absolute","level":"medium"},{"id":"abs-167","term":"无脑入","category":"absolute","level":"medium"},{"id":"abs-168","term":"必买","category":"absolute","level":"medium","exclude":"(?:不|未)必买","advice":"删去“必买/必入/闭眼入”等诱导性断言，改为客观卖点与适用人群。"},{"id":"abs-169","term":"必入","category":"absolute","level":"medium","exclude":"(?:不|未)必入","advice":"删去“必入/闭眼入”等诱导性下单话术，改为客观卖点与适用人群。"},{"id":"abs-170","term":"yyds","category":"absolute","level":"high","advice":"网络流行绝对化表述，正式商业文案中建议删除。"},{"id":"abs-171","term":"永远的神","category":"absolute","level":"high"},{"id":"abs-172","term":"第一","category":"absolute","level":"medium","exclude":"第一(?:[^，。！？\\n]{0,6}(?:医院|中学|小学|大学|学院|学校|幼儿园|师范)|时间|反应|步|次|天|年|月|周|阶段|期|季度|章|节|集|卷|课|讲|部|页|行|条|批|届|作者|发明|人民医院|中医医院|中学|小学|幼儿园|实验学校|师范|财经|医科大学|医院|学历)","advice":"若为可验证的事实（有统计来源，且限定时间、地域与范围），可注明出处后保留（《执法指南》第六条第（六）项）；否则删除。"},{"id":"abs-173","term":"最高","category":"absolute","level":"medium","exclude":"最高(?:人民法院|人民检察院|人民法|人民检|法|检|学历|气温|温度|水位|水位线|海拔|风速|流速|限价|限购|限贷)","advice":"“最高级”“最高品质”等属绝对化用语；改为具体参数、等级标准及依据。"},{"id":"abs-174","term":"领先","category":"absolute","level":"medium","advice":"“领先”需有权威依据并限定范围与时间；改为可验证的具体指标对比。"},{"id":"abs-175","term":"首个","category":"absolute","level":"medium","advice":"仅在可提供权威证明、限定时间与地域的情况下客观使用（《执法指南》第六条），并标注依据。"},{"id":"abs-176","term":"首款","category":"absolute","level":"medium"},{"id":"abs-177","term":"首家","category":"absolute","level":"medium"},{"id":"abs-178","term":"首创","category":"absolute","level":"medium"},{"id":"abs-179","term":"首发","category":"absolute","level":"medium"},{"id":"abs-180","term":"绝对","category":"absolute","level":"medium","advice":"删去“绝对”，改用具体条件、检测结论或适用说明。"},{"id":"abs-181","term":"王牌","category":"absolute","level":"medium"},{"id":"abs-182","term":"冠军","category":"absolute","level":"medium","advice":"需写明赛事或统计的名称、范围与时间；无依据则删除。"},{"id":"abs-183","term":"全网爆款","category":"absolute","level":"medium"},{"id":"abs-184","term":"销量领先","category":"absolute","level":"medium"},{"id":"abs-185","term":"最新","category":"absolute","level":"low","advice":"如确为最新版本或最新政策，可保留并注明日期或版本号；避免用“最新”暗示优越性。"},{"id":"abs-186","term":"100% / 百分百（正则）","category":"absolute","level":"high","pattern":"(?:百分之百|百分百|(?:100|１００)\\s*[%％])","advice":"“100%”属绝对化表述；改为具体数据与检测依据，如“经 XX 检测，28 天保湿提升 32%”。"},{"id":"abs-187","term":"NO.1 / TOP1（正则）","category":"absolute","level":"high","pattern":"(?:NO\\.?\\s*1|TOP\\s?1)(?![0-9])","advice":"删去排名暗示；或注明权威榜单名称、统计范围与时间。"},{"id":"abs-188","term":"“全国首个/全球首款”类（正则）","category":"absolute","level":"medium","pattern":"(?:全国|全球|世界|国内|行业|全网|中国|亚洲|全省|全市|全区)(?:首个|首款|首家|首创)","advice":"仅在能提供权威证明并限定时间、地域、范围时使用（《执法指南》第六条），同时标注依据；否则删除。"},{"id":"auth-001","term":"特供","category":"authority","level":"high","advice":"不得使用“特供”“专供”及类似标识；立即删除。"},{"id":"auth-002","term":"专供","category":"authority","level":"high"},{"id":"auth-003","term":"内部特供","category":"authority","level":"high"},{"id":"auth-004","term":"内部专供","category":"authority","level":"high"},{"id":"auth-005","term":"军供","category":"authority","level":"high"},{"id":"auth-006","term":"军特供","category":"authority","level":"high"},{"id":"auth-007","term":"中央特供","category":"authority","level":"high"},{"id":"auth-008","term":"部队专供","category":"authority","level":"high"},{"id":"auth-009","term":"军队专供","category":"authority","level":"high"},{"id":"auth-010","term":"国宴专用","category":"authority","level":"high"},{"id":"auth-011","term":"国宴指定","category":"authority","level":"high"},{"id":"auth-012","term":"国宴用酒","category":"authority","level":"high"},{"id":"auth-013","term":"人民大会堂专用","category":"authority","level":"high"},{"id":"auth-014","term":"人民大会堂指定","category":"authority","level":"high"},{"id":"auth-015","term":"钓鱼台国宾馆指定","category":"authority","level":"high"},{"id":"auth-016","term":"央视上榜","category":"authority","level":"high"},{"id":"auth-017","term":"央视展播品牌","category":"authority","level":"high"},{"id":"auth-018","term":"央视推荐","category":"authority","level":"high"},{"id":"auth-019","term":"CCTV上榜","category":"authority","level":"high"},{"id":"auth-020","term":"CCTV展播","category":"authority","level":"high"},{"id":"auth-021","term":"CCTV推荐","category":"authority","level":"high"},{"id":"auth-022","term":"国家领导人推荐","category":"authority","level":"high"},{"id":"auth-023","term":"领导人专用","category":"authority","level":"high"},{"id":"auth-024","term":"领导专用","category":"authority","level":"high"},{"id":"auth-025","term":"官方指定","category":"authority","level":"high","advice":"如确有授权，应写明授权主体、授权事项与期限；无授权则删除。"},{"id":"auth-026","term":"官方推荐","category":"authority","level":"high"},{"id":"auth-027","term":"政府指定","category":"authority","level":"high"},{"id":"auth-028","term":"政府推荐","category":"authority","level":"high"},{"id":"auth-029","term":"政府合作","category":"authority","level":"high"},{"id":"auth-030","term":"国家免检","category":"authority","level":"high"},{"id":"auth-031","term":"国家免检产品","category":"authority","level":"high"},{"id":"auth-032","term":"免检产品","category":"authority","level":"high"},{"id":"auth-033","term":"中国名牌","category":"authority","level":"high","advice":"“中国名牌”类评选已取消，相关字样不得用于广告宣传，请删除。"},{"id":"auth-034","term":"中国驰名商标","category":"authority","level":"high"},{"id":"auth-035","term":"驰名商标","category":"authority","level":"high","advice":"“驰名商标”不得用于商品、包装、广告宣传、展览等商业活动，请删除。","basis":"《商标法》第十四条"},{"id":"auth-036","term":"国家机关推荐","category":"authority","level":"high"},{"id":"auth-037","term":"教育部推荐","category":"authority","level":"high"},{"id":"auth-038","term":"教育部指定","category":"authority","level":"high"},{"id":"auth-039","term":"教育部认证","category":"authority","level":"high"},{"id":"auth-040","term":"教育厅推荐","category":"authority","level":"high"},{"id":"auth-041","term":"教育厅指定","category":"authority","level":"high"},{"id":"auth-042","term":"教育局推荐","category":"authority","level":"high"},{"id":"auth-043","term":"教育局指定","category":"authority","level":"high"},{"id":"auth-044","term":"人社局指定","category":"authority","level":"high"},{"id":"auth-045","term":"卫健委推荐","category":"authority","level":"high"},{"id":"auth-046","term":"官方认证","category":"authority","level":"medium","advice":"写明认证主体、证书编号与查询方式；平台认证不等于政府认可。"},{"id":"auth-047","term":"权威认证","category":"authority","level":"medium"},{"id":"auth-048","term":"权威推荐","category":"authority","level":"medium"},{"id":"auth-049","term":"权威机构认证","category":"authority","level":"medium"},{"id":"auth-050","term":"专家推荐","category":"authority","level":"medium","advice":"医药、保健食品、教育等广告不得利用专业人士作推荐证明；其他品类需有真实授权与依据。"},{"id":"auth-051","term":"教授推荐","category":"authority","level":"medium"},{"id":"auth-052","term":"院士推荐","category":"authority","level":"medium"},{"id":"auth-053","term":"医生推荐","category":"authority","level":"medium"},{"id":"auth-054","term":"药师推荐","category":"authority","level":"medium"},{"id":"auth-055","term":"营养师推荐","category":"authority","level":"medium"},{"id":"auth-056","term":"协会推荐","category":"authority","level":"medium"},{"id":"auth-057","term":"学会推荐","category":"authority","level":"medium"},{"id":"auth-058","term":"研究院推荐","category":"authority","level":"medium"},{"id":"auth-059","term":"检测机构推荐","category":"authority","level":"medium"},{"id":"auth-060","term":"御用","category":"authority","level":"medium"},{"id":"auth-061","term":"宫廷御用","category":"authority","level":"medium"},{"id":"auth-062","term":"国家认证","category":"authority","level":"medium"},{"id":"auth-063","term":"央视/CCTV + 背书词（正则）","category":"authority","level":"medium","pattern":"(?:央视|CCTV)[^，。！？\\n]{0,6}(?:上榜|展播|推荐|报道|合作)","advice":"“央视上榜”“央视展播品牌”等无法证明且易误导；如确经授权播出，须写明栏目、时间与授权文件。"},{"id":"auth-064","term":"专家/医生推荐（正则）","category":"authority","level":"medium","pattern":"(?:专家|教授|院士|医生|医师|药师|营养师|美容师|育儿师)(?:一致|联合|力荐)?(?:推荐|力荐|严选|背书|认可)","advice":"医疗、药品、器械、保健食品、教育培训广告不得利用专业人士作推荐证明；其他品类需有真实授权与依据。"},{"id":"med-001","term":"治愈","category":"medical","level":"high","advice":"非医疗、药品、器械广告不得使用“治愈/根治”等医疗用语；医疗类广告也不得作功效断言或保证。"},{"id":"med-002","term":"根治","category":"medical","level":"high"},{"id":"med-003","term":"药到病除","category":"medical","level":"high"},{"id":"med-004","term":"包治百病","category":"medical","level":"high"},{"id":"med-005","term":"百病皆治","category":"medical","level":"high"},{"id":"med-006","term":"保证治愈","category":"medical","level":"high"},{"id":"med-007","term":"彻底治愈","category":"medical","level":"high"},{"id":"med-008","term":"完全治愈","category":"medical","level":"high"},{"id":"med-009","term":"永不复发","category":"medical","level":"high"},{"id":"med-010","term":"不复发","category":"medical","level":"high"},{"id":"med-011","term":"不再复发","category":"medical","level":"high"},{"id":"med-012","term":"断根","category":"medical","level":"high"},{"id":"med-013","term":"除根","category":"medical","level":"high"},{"id":"med-014","term":"去根","category":"medical","level":"high"},{"id":"med-015","term":"无副作用","category":"medical","level":"high","advice":"“无副作用/无激素/无依赖”属安全性断言，医疗、药品、器械、化妆品广告均不建议使用；改为客观安全性数据与适用禁忌。"},{"id":"med-016","term":"零副作用","category":"medical","level":"high"},{"id":"med-017","term":"无毒副作用","category":"medical","level":"high"},{"id":"med-018","term":"没有副作用","category":"medical","level":"high"},{"id":"med-019","term":"无任何副作用","category":"medical","level":"high"},{"id":"med-020","term":"特效药","category":"medical","level":"high"},{"id":"med-021","term":"神药","category":"medical","level":"high"},{"id":"med-022","term":"灵丹妙药","category":"medical","level":"high"},{"id":"med-023","term":"抗癌","category":"medical","level":"high"},{"id":"med-024","term":"防癌","category":"medical","level":"high"},{"id":"med-025","term":"治癌","category":"medical","level":"high"},{"id":"med-026","term":"消除肿瘤","category":"medical","level":"high"},{"id":"med-027","term":"杀死癌细胞","category":"medical","level":"high"},{"id":"med-028","term":"抑制肿瘤","category":"medical","level":"high"},{"id":"med-029","term":"降血压","category":"medical","level":"high"},{"id":"med-030","term":"降血糖","category":"medical","level":"high"},{"id":"med-031","term":"降血脂","category":"medical","level":"high"},{"id":"med-032","term":"降尿酸","category":"medical","level":"high"},{"id":"med-033","term":"降胆固醇","category":"medical","level":"high"},{"id":"med-034","term":"降三高","category":"medical","level":"high"},{"id":"med-035","term":"治三高","category":"medical","level":"high"},{"id":"med-036","term":"治糖尿病","category":"medical","level":"high"},{"id":"med-037","term":"根治糖尿病","category":"medical","level":"high"},{"id":"med-038","term":"治失眠","category":"medical","level":"high"},{"id":"med-039","term":"根治失眠","category":"medical","level":"high"},{"id":"med-040","term":"治鼻炎","category":"medical","level":"high"},{"id":"med-041","term":"根治鼻炎","category":"medical","level":"high"},{"id":"med-042","term":"鼻炎克星","category":"medical","level":"high"},{"id":"med-043","term":"近视治愈","category":"medical","level":"high"},{"id":"med-044","term":"恢复视力","category":"medical","level":"high"},{"id":"med-045","term":"治疗近视","category":"medical","level":"high"},{"id":"med-046","term":"根治近视","category":"medical","level":"high"},{"id":"med-047","term":"白发转黑","category":"medical","level":"high"},{"id":"med-048","term":"生发","category":"medical","level":"high"},{"id":"med-049","term":"祖传秘方","category":"medical","level":"high"},{"id":"med-050","term":"宫廷秘方","category":"medical","level":"high"},{"id":"med-051","term":"消炎","category":"medical","level":"high"},{"id":"med-052","term":"杀菌","category":"medical","level":"high"},{"id":"med-053","term":"灭菌","category":"medical","level":"high"},{"id":"med-054","term":"杀菌率99%","category":"medical","level":"high"},{"id":"med-055","term":"杀菌率99.9%","category":"medical","level":"high"},{"id":"med-056","term":"杀灭99%","category":"medical","level":"high"},{"id":"med-057","term":"抑制细菌","category":"medical","level":"high"},{"id":"med-058","term":"抗病毒","category":"medical","level":"high"},{"id":"med-059","term":"抗HPV","category":"medical","level":"high"},{"id":"med-060","term":"HPV转阴","category":"medical","level":"high"},{"id":"med-061","term":"治愈率","category":"medical","level":"high"},{"id":"med-062","term":"有效率","category":"medical","level":"high"},{"id":"med-063","term":"好转率","category":"medical","level":"high"},{"id":"med-064","term":"显效率","category":"medical","level":"high"},{"id":"med-065","term":"无痛","category":"medical","level":"high","advice":"医疗美容项目宣称“无痛/无创/无恢复期”属安全性断言，需以真实临床与个体差异提示替代。"},{"id":"med-066","term":"无创","category":"medical","level":"high"},{"id":"med-067","term":"无恢复期","category":"medical","level":"high"},{"id":"med-068","term":"随做随走","category":"medical","level":"high"},{"id":"med-069","term":"不留疤","category":"medical","level":"high"},{"id":"med-070","term":"不留疤痕","category":"medical","level":"high"},{"id":"med-071","term":"无疤痕","category":"medical","level":"high"},{"id":"med-072","term":"疗效","category":"medical","level":"high","advice":"仅在医疗、药品、器械广告中按审查批准内容客观表述，不得夸大或承诺。"},{"id":"med-073","term":"治疗","category":"medical","level":"medium","advice":"仅医疗、药品、医疗器械可按批准的适应症使用；其他商品与服务（含化妆品、食品）不得涉及疾病治疗功能。"},{"id":"med-074","term":"老中医","category":"medical","level":"medium"},{"id":"med-075","term":"纯中药","category":"medical","level":"medium"},{"id":"med-076","term":"中药调理","category":"medical","level":"medium"},{"id":"med-077","term":"调理","category":"medical","level":"medium","advice":"“调理/排毒/祛湿”等属中医或保健概念，普通商品与服务使用易被认定涉及医疗或虚假宣传。"},{"id":"med-078","term":"排毒","category":"medical","level":"medium"},{"id":"med-079","term":"排毒养颜","category":"medical","level":"medium"},{"id":"med-080","term":"清宿便","category":"medical","level":"medium"},{"id":"med-081","term":"排宿便","category":"medical","level":"medium"},{"id":"med-082","term":"通便","category":"medical","level":"medium"},{"id":"med-083","term":"增强免疫力","category":"medical","level":"medium","advice":"保健食品须取得注册/备案并按批准的功能声称表述；普通食品、用品不得宣称保健功能。"},{"id":"med-084","term":"提高免疫力","category":"medical","level":"medium"},{"id":"med-085","term":"调节免疫","category":"medical","level":"medium"},{"id":"med-086","term":"增强抵抗力","category":"medical","level":"medium"},{"id":"med-087","term":"提高抵抗力","category":"medical","level":"medium"},{"id":"med-088","term":"护肝","category":"medical","level":"medium"},{"id":"med-089","term":"保肝","category":"medical","level":"medium"},{"id":"med-090","term":"养肝","category":"medical","level":"medium"},{"id":"med-091","term":"护胃","category":"medical","level":"medium"},{"id":"med-092","term":"养胃","category":"medical","level":"medium"},{"id":"med-093","term":"润肺","category":"medical","level":"medium"},{"id":"med-094","term":"清肺","category":"medical","level":"medium"},{"id":"med-095","term":"补肺","category":"medical","level":"medium"},{"id":"med-096","term":"补肾","category":"medical","level":"medium"},{"id":"med-097","term":"壮阳","category":"medical","level":"medium"},{"id":"med-098","term":"滋阴补阳","category":"medical","level":"medium"},{"id":"med-099","term":"抗疲劳","category":"medical","level":"medium"},{"id":"med-100","term":"改善睡眠","category":"medical","level":"medium"},{"id":"med-101","term":"助眠","category":"medical","level":"medium"},{"id":"med-102","term":"缓解疲劳","category":"medical","level":"medium"},{"id":"med-103","term":"明目","category":"medical","level":"medium"},{"id":"med-104","term":"护眼","category":"medical","level":"medium"},{"id":"med-105","term":"缓解视疲劳","category":"medical","level":"medium"},{"id":"med-106","term":"补脑","category":"medical","level":"medium"},{"id":"med-107","term":"健脑","category":"medical","level":"medium"},{"id":"med-108","term":"益智","category":"medical","level":"medium"},{"id":"med-109","term":"提高记忆力","category":"medical","level":"medium"},{"id":"med-110","term":"增强记忆","category":"medical","level":"medium"},{"id":"med-111","term":"促进生长发育","category":"medical","level":"medium"},{"id":"med-112","term":"长高","category":"medical","level":"medium","advice":"“增高/长高”对普通食品、用品属虚假宣称；仅医疗场景按诊疗规范客观表述。"},{"id":"med-113","term":"增高","category":"medical","level":"medium"},{"id":"med-114","term":"丰胸","category":"medical","level":"medium"},{"id":"med-115","term":"催乳","category":"medical","level":"medium"},{"id":"med-116","term":"下奶","category":"medical","level":"medium"},{"id":"med-117","term":"回奶","category":"medical","level":"medium"},{"id":"med-118","term":"祛湿","category":"medical","level":"medium"},{"id":"med-119","term":"除湿","category":"medical","level":"medium"},{"id":"med-120","term":"祛寒","category":"medical","level":"medium"},{"id":"med-121","term":"暖宫","category":"medical","level":"medium"},{"id":"med-122","term":"改善宫寒","category":"medical","level":"medium"},{"id":"med-123","term":"调理内分泌","category":"medical","level":"medium"},{"id":"med-124","term":"改善内分泌","category":"medical","level":"medium"},{"id":"med-125","term":"秘方","category":"medical","level":"medium"},{"id":"med-126","term":"偏方","category":"medical","level":"medium"},{"id":"med-127","term":"土方","category":"medical","level":"medium"},{"id":"med-128","term":"民间偏方","category":"medical","level":"medium"},{"id":"med-129","term":"转阴","category":"medical","level":"medium"},{"id":"med-130","term":"药效","category":"medical","level":"medium"},{"id":"med-131","term":"X 天/疗程康复（正则）","category":"medical","level":"high","pattern":"(?:[一二两三四五六七八九十百\\d]+)\\s*(?:天|日|周|个月|月|个疗程|盒|瓶|贴|针|次)\\s*(?:痊愈|治愈|根治|康复|好转|恢复正常|告别|根除|断根)","advice":"删除时间—效果承诺；改为客观使用说明并提示个体差异。"},{"id":"med-132","term":"永不复发/不反弹（正则）","category":"medical","level":"high","pattern":"(?:永不|不再|绝不|保证不)(?:复发|反弹|反复)","advice":"删除“复发/反弹”保证；疾病治疗与保健食品广告均不得作此类保证。"},{"id":"med-133","term":"治愈率/有效率 X%（正则）","category":"medical","level":"high","pattern":"(?:治愈率|有效率|好转率|显效率|成功率)\\s*(?:高?达|超过|超|为)?\\s*\\d+(?:\\.\\d+)?\\s*[%％]","advice":"医疗、药品、医疗器械广告不得说明治愈率或有效率，请删除此类数据。"},{"id":"med-134","term":"无副作用/无激素/无依赖（正则）","category":"medical","level":"high","pattern":"(?:无|没有|不含|零)\\s*(?:任何)?\\s*(?:副作用|毒副作用|激素|依赖|成瘾|抗生素)","advice":"属安全性断言；改为客观成分说明与适用/禁忌提示，不作“无副作用”类保证。"},{"id":"cos-001","term":"药妆","category":"beauty","level":"high","advice":"化妆品标签与广告禁止使用“药妆”“医学护肤品”等医疗术语；请删除并改为合规功效表述。"},{"id":"cos-002","term":"医学护肤品","category":"beauty","level":"high"},{"id":"cos-003","term":"医学护肤","category":"beauty","level":"high"},{"id":"cos-004","term":"医美级","category":"beauty","level":"high"},{"id":"cos-005","term":"医用级","category":"beauty","level":"high"},{"id":"cos-006","term":"医用面膜","category":"beauty","level":"high"},{"id":"cos-007","term":"医疗级","category":"beauty","level":"high"},{"id":"cos-008","term":"械字号","category":"beauty","level":"high"},{"id":"cos-009","term":"医院同款","category":"beauty","level":"high"},{"id":"cos-010","term":"换肤","category":"beauty","level":"high"},{"id":"cos-011","term":"果酸换肤","category":"beauty","level":"high"},{"id":"cos-012","term":"快速美白","category":"beauty","level":"high","advice":"“快速美白”等被化妆品标签新国标列为禁止宣称；美白须持有特殊化妆品注册证并合规表述。"},{"id":"cos-013","term":"快速祛斑","category":"beauty","level":"high"},{"id":"cos-014","term":"快速淡斑","category":"beauty","level":"high"},{"id":"cos-015","term":"速效美白","category":"beauty","level":"high"},{"id":"cos-016","term":"速效祛斑","category":"beauty","level":"high"},{"id":"cos-017","term":"一洗白","category":"beauty","level":"high"},{"id":"cos-018","term":"一抹白","category":"beauty","level":"high"},{"id":"cos-019","term":"瞬间美白","category":"beauty","level":"high"},{"id":"cos-020","term":"一夜美白","category":"beauty","level":"high"},{"id":"cos-021","term":"7天美白","category":"beauty","level":"high"},{"id":"cos-022","term":"七天美白","category":"beauty","level":"high"},{"id":"cos-023","term":"三天美白","category":"beauty","level":"high"},{"id":"cos-024","term":"快速治疗皮炎","category":"beauty","level":"high"},{"id":"cos-025","term":"零致敏","category":"beauty","level":"high","advice":"“零致敏/无刺激”属安全性绝对化断言，被化妆品标签新国标明确禁止；请删除。"},{"id":"cos-026","term":"修复激素脸","category":"beauty","level":"high"},{"id":"cos-027","term":"修复敏感肌","category":"beauty","level":"medium"},{"id":"cos-028","term":"食品级","category":"beauty","level":"medium","advice":"儿童化妆品及化妆品标签不得使用“食品级”“可食用”等词语；请删除。"},{"id":"cos-029","term":"可食用","category":"beauty","level":"high"},{"id":"cos-030","term":"基因修复","category":"beauty","level":"high"},{"id":"cos-031","term":"细胞再生","category":"beauty","level":"high"},{"id":"cos-032","term":"激活细胞","category":"beauty","level":"high"},{"id":"cos-033","term":"干细胞","category":"beauty","level":"high","advice":"化妆品宣称“干细胞/细胞再生/基因修复”属虚假或医疗暗示，请删除。"},{"id":"cos-034","term":"返老还童","category":"beauty","level":"high"},{"id":"cos-035","term":"长生不老","category":"beauty","level":"high"},{"id":"cos-036","term":"永葆青春","category":"beauty","level":"high"},{"id":"cos-037","term":"溶脂","category":"beauty","level":"high"},{"id":"cos-038","term":"燃脂","category":"beauty","level":"high"},{"id":"cos-039","term":"暴瘦","category":"beauty","level":"high"},{"id":"cos-040","term":"躺着瘦","category":"beauty","level":"high"},{"id":"cos-041","term":"不运动不节食","category":"beauty","level":"high"},{"id":"cos-042","term":"美白神器","category":"beauty","level":"high"},{"id":"cos-043","term":"祛斑神器","category":"beauty","level":"high"},{"id":"cos-044","term":"美白","category":"beauty","level":"medium","advice":"美白、祛斑属特殊化妆品，须持有注册证并标注批准文号；不得宣称“快速/彻底”。"},{"id":"cos-045","term":"祛斑","category":"beauty","level":"medium","advice":"祛斑属特殊化妆品，须持有注册证并标注批准文号；不得暗示医疗作用。"},{"id":"cos-046","term":"淡斑","category":"beauty","level":"medium","advice":"淡斑同属美白祛斑类特殊化妆品，须持有注册证并标注批准文号；不得宣称“彻底/永不反弹”。"},{"id":"cos-047","term":"去眼袋","category":"beauty","level":"medium"},{"id":"cos-048","term":"祛眼袋","category":"beauty","level":"medium"},{"id":"cos-049","term":"去皱纹","category":"beauty","level":"medium"},{"id":"cos-050","term":"祛皱","category":"beauty","level":"medium"},{"id":"cos-051","term":"消除皱纹","category":"beauty","level":"medium"},{"id":"cos-052","term":"逆龄","category":"beauty","level":"medium"},{"id":"cos-053","term":"冻龄","category":"beauty","level":"medium"},{"id":"cos-054","term":"童颜","category":"beauty","level":"medium"},{"id":"cos-055","term":"年轻十岁","category":"beauty","level":"medium"},{"id":"cos-056","term":"年轻20岁","category":"beauty","level":"medium"},{"id":"cos-057","term":"纯天然","category":"beauty","level":"medium","advice":"“纯天然/纯植物”缺乏统一认定标准，易认定虚假或绝对化；改为具体成分及来源说明。"},{"id":"cos-058","term":"全天然","category":"beauty","level":"medium"},{"id":"cos-059","term":"100%天然","category":"beauty","level":"medium"},{"id":"cos-060","term":"纯植物","category":"beauty","level":"medium"},{"id":"cos-061","term":"纯植物提取","category":"beauty","level":"medium"},{"id":"cos-062","term":"无添加","category":"beauty","level":"medium","advice":"“无添加/不含防腐剂”等需有配方与检测依据；食品标签新国标亦限制“零添加”类用语。"},{"id":"cos-063","term":"不含防腐剂","category":"beauty","level":"medium"},{"id":"cos-064","term":"无防腐剂","category":"beauty","level":"medium"},{"id":"cos-065","term":"零防腐剂","category":"beauty","level":"medium"},{"id":"cos-066","term":"不含香精","category":"beauty","level":"medium"},{"id":"cos-067","term":"无香精","category":"beauty","level":"medium"},{"id":"cos-068","term":"不含酒精","category":"beauty","level":"medium"},{"id":"cos-069","term":"无酒精","category":"beauty","level":"medium"},{"id":"cos-070","term":"无刺激","category":"beauty","level":"medium"},{"id":"cos-071","term":"零刺激","category":"beauty","level":"medium"},{"id":"cos-072","term":"温和无刺激","category":"beauty","level":"medium"},{"id":"cos-073","term":"天然无刺激","category":"beauty","level":"medium"},{"id":"cos-074","term":"除螨","category":"beauty","level":"medium"},{"id":"cos-075","term":"抗衰老","category":"beauty","level":"medium"},{"id":"cos-076","term":"去黑眼圈","category":"beauty","level":"medium"},{"id":"cos-077","term":"淡化黑眼圈","category":"beauty","level":"medium"},{"id":"cos-078","term":"祛痘印","category":"beauty","level":"medium"},{"id":"cos-079","term":"防脱发","category":"beauty","level":"medium","advice":"防脱发属特殊化妆品，须持有注册证并标注批准文号。"},{"id":"cos-080","term":"孕妇可用","category":"beauty","level":"low","advice":"需有安全性评估或检测依据，且不得暗示医疗作用或绝对安全。"},{"id":"cos-081","term":"哺乳期可用","category":"beauty","level":"low"},{"id":"cos-082","term":"X 天美白/祛斑/换肤（正则）","category":"beauty","level":"high","pattern":"(?:三|七|一|两|二|五|十|\\d+)\\s*(?:天|日|周|个月|月|次)\\s*(?:变白|美白|祛斑|淡斑|去皱|祛皱|换肤)","advice":"删除时间—效果承诺；改为合规功效宣称并提示个体差异。"},{"id":"cos-083","term":"年轻 X 岁（正则）","category":"beauty","level":"medium","pattern":"(?:逆龄|年轻|小)\\s*\\d+\\s*岁","advice":"改为“看起来更显年轻”等感性表达，避免量化承诺。"},{"id":"cos-084","term":"瘦 X 斤（正则）","category":"beauty","level":"high","pattern":"(?:瘦|减)\\s*\\d+\\s*(?:斤|公斤|kg|KG)","advice":"普通食品、化妆品宣称减重效果涉嫌虚假宣传；仅合规保健食品可按批准功能表述。"},{"id":"cos-085","term":"无防腐剂/无香精/无酒精（正则）","category":"beauty","level":"medium","pattern":"(?:无|零|不含)\\s*(?:防腐剂|香精|酒精|色素|激素|添加剂)","advice":"须有配方与检测依据；不得以此暗示“绝对安全”，也不得与“无添加”组合成绝对化话术。"},{"id":"food-001","term":"减肥","category":"food","level":"high","advice":"普通食品不得宣称减肥；仅取得保健食品注册/备案并获批相应功能的产品可按批准内容表述。"},{"id":"food-002","term":"刮油","category":"food","level":"high"},{"id":"food-003","term":"排油","category":"food","level":"high"},{"id":"food-004","term":"解酒","category":"food","level":"high","advice":"普通食品宣称“解酒/护肝”无科学依据，涉嫌虚假宣传。"},{"id":"food-005","term":"千杯不醉","category":"food","level":"high"},{"id":"food-006","term":"越吃越瘦","category":"food","level":"high"},{"id":"food-007","term":"边吃边瘦","category":"food","level":"high"},{"id":"food-008","term":"不用运动也能瘦","category":"food","level":"high"},{"id":"food-009","term":"大餐救星","category":"food","level":"high"},{"id":"food-010","term":"掉秤神器","category":"food","level":"high"},{"id":"food-011","term":"野生","category":"food","level":"medium","advice":"仅限真实野生来源并能提供证明时使用。"},{"id":"food-012","term":"零添加","category":"food","level":"medium","advice":"“零添加/不添加”易被认定引人误解；食品标签新国标 GB 7718-2025（2027年3月16日实施）已明确限制此类用语，化妆品亦不得以此暗示“绝对安全”。建议改为配料表或成分表的客观展示。"},{"id":"food-013","term":"不添加","category":"food","level":"medium"},{"id":"food-014","term":"0添加","category":"food","level":"medium"},{"id":"food-015","term":"零蔗糖","category":"food","level":"medium","advice":"须符合营养声称标准并标注具体含量；不得暗示“无糖”或“更健康”。"},{"id":"food-016","term":"0蔗糖","category":"food","level":"medium"},{"id":"food-017","term":"无蔗糖","category":"food","level":"medium"},{"id":"food-018","term":"无农残","category":"food","level":"medium"},{"id":"food-019","term":"零农残","category":"food","level":"medium"},{"id":"food-020","term":"0糖","category":"food","level":"low","advice":"属营养声称，须符合 GB 28050 含量要求（如“无糖”≤0.5g/100g）并在标签如实标注；不要用“0糖”暗示无热量。"},{"id":"food-021","term":"0卡","category":"food","level":"low"},{"id":"food-022","term":"0脂","category":"food","level":"low"},{"id":"food-023","term":"零卡路里","category":"food","level":"low"},{"id":"fin-001","term":"保本","category":"finance","level":"high","exclude":"(?:确保|担保|投保|环保|自保|互保|参保|续保|医保|社保|商保|保证|保险|质量保)本","advice":"资管新规后金融产品不得承诺保本保收益；请删除并完整披露风险提示。"},{"id":"fin-002","term":"保收益","category":"finance","level":"high"},{"id":"fin-003","term":"保本保收益","category":"finance","level":"high"},{"id":"fin-004","term":"保本保息","category":"finance","level":"high"},{"id":"fin-005","term":"保底收益","category":"finance","level":"high"},{"id":"fin-006","term":"保底","category":"finance","level":"high"},{"id":"fin-007","term":"保本基金","category":"finance","level":"high"},{"id":"fin-008","term":"保本高息","category":"finance","level":"high"},{"id":"fin-009","term":"稳赚","category":"finance","level":"high","advice":"删除“稳赚不赔/只赚不赔”等保证性承诺，改为风险提示与历史业绩说明。"},{"id":"fin-010","term":"稳赚不赔","category":"finance","level":"high"},{"id":"fin-011","term":"稳赚不亏","category":"finance","level":"high"},{"id":"fin-012","term":"稳赚包赚","category":"finance","level":"high"},{"id":"fin-013","term":"只赚不赔","category":"finance","level":"high"},{"id":"fin-014","term":"只涨不跌","category":"finance","level":"high"},{"id":"fin-015","term":"旱涝保收","category":"finance","level":"high"},{"id":"fin-016","term":"躺赚","category":"finance","level":"high"},{"id":"fin-017","term":"零风险","category":"finance","level":"high","advice":"任何投资均有风险，“零风险/无风险”属禁止性承诺，请删除。"},{"id":"fin-018","term":"无风险","category":"finance","level":"high"},{"id":"fin-019","term":"0风险","category":"finance","level":"high"},{"id":"fin-020","term":"承诺收益","category":"finance","level":"high"},{"id":"fin-021","term":"保证收益","category":"finance","level":"high"},{"id":"fin-022","term":"承诺保本","category":"finance","level":"high"},{"id":"fin-023","term":"保证回报","category":"finance","level":"high"},{"id":"fin-024","term":"一夜暴富","category":"finance","level":"high"},{"id":"fin-025","term":"暴富","category":"finance","level":"high"},{"id":"fin-026","term":"快速致富","category":"finance","level":"high"},{"id":"fin-027","term":"一年翻倍","category":"finance","level":"high"},{"id":"fin-028","term":"本金翻倍","category":"finance","level":"high"},{"id":"fin-029","term":"资产翻倍","category":"finance","level":"high"},{"id":"fin-030","term":"十倍股","category":"finance","level":"high"},{"id":"fin-031","term":"妖股","category":"finance","level":"high"},{"id":"fin-032","term":"牛股推荐","category":"finance","level":"high"},{"id":"fin-033","term":"荐股","category":"finance","level":"high"},{"id":"fin-034","term":"带单","category":"finance","level":"high"},{"id":"fin-035","term":"喊单","category":"finance","level":"high"},{"id":"fin-036","term":"跟单","category":"finance","level":"high"},{"id":"fin-037","term":"导师带单","category":"finance","level":"high"},{"id":"fin-038","term":"内幕消息","category":"finance","level":"high","advice":"不得明示或暗示利用内幕信息，请删除；涉及荐股需具备证券投资咨询资质。"},{"id":"fin-039","term":"内幕信息","category":"finance","level":"high"},{"id":"fin-040","term":"一买就涨","category":"finance","level":"high"},{"id":"fin-041","term":"必涨","category":"finance","level":"high","exclude":"(?:不|未)必涨"},{"id":"fin-042","term":"必涨股","category":"finance","level":"high","exclude":"(?:不|未)必涨股"},{"id":"fin-043","term":"必赚","category":"finance","level":"high","exclude":"(?:不|未)必赚"},{"id":"fin-044","term":"包赚","category":"finance","level":"high"},{"id":"fin-045","term":"保赚","category":"finance","level":"high"},{"id":"fin-046","term":"稳赚指标","category":"finance","level":"high"},{"id":"fin-047","term":"无风险套利","category":"finance","level":"high"},{"id":"fin-048","term":"刚性兑付","category":"finance","level":"high"},{"id":"fin-049","term":"刚兑","category":"finance","level":"high"},{"id":"fin-050","term":"日赚","category":"finance","level":"high","advice":"删除收入保证类表述；兼职、投资类广告不得承诺具体收益。"},{"id":"fin-051","term":"日入过万","category":"finance","level":"high"},{"id":"fin-052","term":"月入过万","category":"finance","level":"high"},{"id":"fin-053","term":"日赚千元","category":"finance","level":"high"},{"id":"fin-054","term":"轻松赚钱","category":"finance","level":"high"},{"id":"fin-055","term":"带你赚钱","category":"finance","level":"high"},{"id":"fin-056","term":"免费荐股","category":"finance","level":"high"},{"id":"fin-057","term":"免费领牛股","category":"finance","level":"high"},{"id":"fin-058","term":"扫码领牛股","category":"finance","level":"high"},{"id":"fin-059","term":"加群领牛股","category":"finance","level":"high"},{"id":"fin-060","term":"空手套白狼","category":"finance","level":"high"},{"id":"fin-061","term":"躺赢","category":"finance","level":"medium"},{"id":"fin-062","term":"高收益","category":"finance","level":"medium","advice":"须同时显著提示风险，不得明示或暗示保本保收益；避免以“高收益”作单一卖点。"},{"id":"fin-063","term":"高回报","category":"finance","level":"medium"},{"id":"fin-064","term":"超高收益","category":"finance","level":"medium"},{"id":"fin-065","term":"高额回报","category":"finance","level":"medium"},{"id":"fin-066","term":"高额收益","category":"finance","level":"medium"},{"id":"fin-067","term":"高息","category":"finance","level":"medium"},{"id":"fin-068","term":"高额利息","category":"finance","level":"medium"},{"id":"fin-069","term":"睡后收入","category":"finance","level":"medium"},{"id":"fin-070","term":"躺平赚钱","category":"finance","level":"medium"},{"id":"fin-071","term":"财富自由","category":"finance","level":"medium"},{"id":"fin-072","term":"以小博大","category":"finance","level":"medium"},{"id":"fin-073","term":"四两拨千斤","category":"finance","level":"medium"},{"id":"fin-074","term":"庄家","category":"finance","level":"medium"},{"id":"fin-075","term":"主力资金","category":"finance","level":"medium"},{"id":"fin-076","term":"精准预测","category":"finance","level":"medium","advice":"证券期货投资咨询属许可业务，不得宣称精准预测涨跌。"},{"id":"fin-077","term":"收益翻倍","category":"finance","level":"medium"},{"id":"fin-078","term":"年化收益 X%（正则）","category":"finance","level":"medium","pattern":"年化(?:收益率?|回报率?)?\\s*(?:超|超过|高达|高至|达)?\\s*\\d+(?:\\.\\d+)?\\s*[%％]","advice":"须完整披露计息口径与风险提示，不得暗示保本保收益。"},{"id":"fin-079","term":"日赚/月入 X（正则）","category":"finance","level":"medium","pattern":"(?:日|月|年)(?:赚|入|收益|回报|盈利)\\s*(?:过|超|可达|高达|达)?\\s*\\d[\\d,，.]*\\s*(?:元|块|万|w|W|k|K)?","advice":"删除收入承诺；改为客观的岗位薪酬范围或历史业绩，并注明“不代表未来收益”。"},{"id":"edu-001","term":"保过","category":"education","level":"high","advice":"对考试结果作保证性承诺违反《广告法》第二十四条，请删除。"},{"id":"edu-002","term":"包过","category":"education","level":"high","exclude":"(?:打|红包|面包|钱包|包裹|背包)包?过"},{"id":"edu-003","term":"保过班","category":"education","level":"high"},{"id":"edu-004","term":"包过班","category":"education","level":"high"},{"id":"edu-005","term":"保录取","category":"education","level":"high"},{"id":"edu-006","term":"包录取","category":"education","level":"high"},{"id":"edu-007","term":"保上岸","category":"education","level":"high"},{"id":"edu-008","term":"包上岸","category":"education","level":"high"},{"id":"edu-009","term":"签约保过","category":"education","level":"high"},{"id":"edu-010","term":"保过协议","category":"education","level":"high"},{"id":"edu-011","term":"100%通过","category":"education","level":"high"},{"id":"edu-012","term":"通过率100%","category":"education","level":"high"},{"id":"edu-013","term":"包就业","category":"education","level":"high","advice":"不得对就业结果作保证性承诺；改为客观的就业服务内容与合作企业列表。"},{"id":"edu-014","term":"保就业","category":"education","level":"high"},{"id":"edu-015","term":"100%就业","category":"education","level":"high"},{"id":"edu-016","term":"就业率100%","category":"education","level":"high"},{"id":"edu-017","term":"包分配","category":"education","level":"high"},{"id":"edu-018","term":"保高薪","category":"education","level":"high"},{"id":"edu-019","term":"保底薪资","category":"education","level":"high"},{"id":"edu-020","term":"学完即就业","category":"education","level":"high"},{"id":"edu-021","term":"毕业即高薪","category":"education","level":"high"},{"id":"edu-022","term":"精准押题","category":"education","level":"high"},{"id":"edu-023","term":"命中原题","category":"education","level":"high"},{"id":"edu-024","term":"保命中原题","category":"education","level":"high"},{"id":"edu-025","term":"内部泄题","category":"education","level":"high"},{"id":"edu-026","term":"绝密押题","category":"education","level":"high"},{"id":"edu-027","term":"考前泄题","category":"education","level":"high"},{"id":"edu-028","term":"命题人授课","category":"education","level":"high","advice":"不得明示或暗示考试机构、命题人员参与培训，请删除。"},{"id":"edu-029","term":"命题组专家","category":"education","level":"high"},{"id":"edu-030","term":"出题人授课","category":"education","level":"high"},{"id":"edu-031","term":"阅卷组老师","category":"education","level":"high"},{"id":"edu-032","term":"阅卷人","category":"education","level":"high"},{"id":"edu-033","term":"参与命题","category":"education","level":"high"},{"id":"edu-034","term":"命题专家","category":"education","level":"high"},{"id":"edu-035","term":"保你上重点","category":"education","level":"high"},{"id":"edu-036","term":"保上985","category":"education","level":"high"},{"id":"edu-037","term":"保上211","category":"education","level":"high"},{"id":"edu-038","term":"稳上重本","category":"education","level":"high"},{"id":"edu-039","term":"保一本","category":"education","level":"high"},{"id":"edu-040","term":"保二本","category":"education","level":"high"},{"id":"edu-041","term":"保上本科","category":"education","level":"high"},{"id":"edu-042","term":"100%上本科","category":"education","level":"high"},{"id":"edu-043","term":"零基础包过","category":"education","level":"high"},{"id":"edu-044","term":"零基础上岸","category":"education","level":"high"},{"id":"edu-045","term":"30天逆袭","category":"education","level":"high"},{"id":"edu-046","term":"一个月逆袭","category":"education","level":"high"},{"id":"edu-047","term":"学渣变学霸","category":"education","level":"high"},{"id":"edu-048","term":"秒变学霸","category":"education","level":"high"},{"id":"edu-049","term":"包提分","category":"education","level":"high"},{"id":"edu-050","term":"保证提分","category":"education","level":"high"},{"id":"edu-051","term":"提分神器","category":"education","level":"high"},{"id":"edu-052","term":"提分秘籍","category":"education","level":"high"},{"id":"edu-053","term":"保分","category":"education","level":"high"},{"id":"edu-054","term":"保分班","category":"education","level":"high"},{"id":"edu-055","term":"内部名额","category":"education","level":"high","advice":"“内部名额/点招名额/交钱就能上”涉嫌虚假宣传甚至诈骗，请立即删除。"},{"id":"edu-056","term":"内部指标","category":"education","level":"high"},{"id":"edu-057","term":"点招名额","category":"education","level":"high"},{"id":"edu-058","term":"补录名额","category":"education","level":"high"},{"id":"edu-059","term":"交钱就能上","category":"education","level":"high"},{"id":"edu-060","term":"低分上名校","category":"education","level":"high"},{"id":"edu-061","term":"低分高录","category":"education","level":"high"},{"id":"edu-062","term":"不用高考上本科","category":"education","level":"high"},{"id":"edu-063","term":"免考拿证","category":"education","level":"high","advice":"“免考拿证/包拿学位”涉嫌虚假宣传与违规学历宣传，请删除。"},{"id":"edu-064","term":"不用考试拿学位","category":"education","level":"high"},{"id":"edu-065","term":"包拿毕业证","category":"education","level":"high"},{"id":"edu-066","term":"包拿学位","category":"education","level":"high"},{"id":"edu-067","term":"学历包过","category":"education","level":"high"},{"id":"edu-068","term":"快速拿证","category":"education","level":"high"},{"id":"edu-069","term":"一年拿本科","category":"education","level":"high"},{"id":"edu-070","term":"升学率100%","category":"education","level":"high"},{"id":"edu-071","term":"保offer","category":"education","level":"high"},{"id":"edu-072","term":"保offer班","category":"education","level":"high"},{"id":"edu-073","term":"保进大厂","category":"education","level":"high"},{"id":"edu-074","term":"保进名企","category":"education","level":"high"},{"id":"edu-075","term":"包进大厂","category":"education","level":"high"},{"id":"edu-076","term":"押题","category":"education","level":"medium"},{"id":"edu-077","term":"名师","category":"education","level":"medium","advice":"“名师/一线名师/清北名师”需有真实资质与证明，否则涉嫌虚假宣传。"},{"id":"edu-078","term":"一线名师","category":"education","level":"medium"},{"id":"edu-079","term":"清北名师","category":"education","level":"medium"},{"id":"edu-080","term":"海淀名师","category":"education","level":"medium"},{"id":"edu-081","term":"状元导师","category":"education","level":"medium"},{"id":"edu-082","term":"状元笔记","category":"education","level":"medium"},{"id":"edu-083","term":"高考状元","category":"education","level":"medium"},{"id":"edu-084","term":"状元同款","category":"education","level":"medium"},{"id":"edu-085","term":"清北学霸","category":"education","level":"medium"},{"id":"edu-086","term":"状元","category":"education","level":"medium","advice":"不得利用受益者（状元、学员）的名义或形象作推荐证明；真实成绩数据须官方可查并完整说明。"},{"id":"edu-087","term":"提分","category":"education","level":"medium"},{"id":"edu-088","term":"快速提分","category":"education","level":"medium"},{"id":"edu-089","term":"一个月提分","category":"education","level":"medium"},{"id":"edu-090","term":"升学率","category":"education","level":"medium","advice":"数据须真实、准确、有据可查，不得暗示保证；避免只展示有利数据。"},{"id":"edu-091","term":"一本率","category":"education","level":"medium"},{"id":"edu-092","term":"上线率","category":"education","level":"medium"},{"id":"edu-093","term":"重本率","category":"education","level":"medium"},{"id":"edu-094","term":"不过退款","category":"education","level":"medium","advice":"退费承诺须真实可履行，并在合同中明示条件与期限。"},{"id":"edu-095","term":"考不过全额退款","category":"education","level":"medium"},{"id":"edu-096","term":"提分 X 分（正则）","category":"education","level":"medium","pattern":"(?:提分|提高|提升)\\s*\\d+\\s*分","advice":"成绩提升承诺属保证性承诺风险；改为客观课程内容与学员平均表现（不得暗示保证）。"},{"id":"edu-097","term":"X 天逆袭/学会（正则）","category":"education","level":"medium","pattern":"\\d+\\s*天\\s*(?:逆袭|上岸|提分|学好|学会|精通)","advice":"删除速成承诺，改为如实说明课程周期、课时与学习路径。"},{"id":"sale-001","term":"亏本清仓","category":"sale","level":"high"},{"id":"sale-002","term":"亏本甩卖","category":"sale","level":"high"},{"id":"sale-003","term":"亏本大甩卖","category":"sale","level":"high"},{"id":"sale-004","term":"跳楼价","category":"sale","level":"high"},{"id":"sale-005","term":"跳楼大甩卖","category":"sale","level":"high"},{"id":"sale-006","term":"血亏","category":"sale","level":"high"},{"id":"sale-007","term":"骨折价","category":"sale","level":"high"},{"id":"sale-008","term":"白菜价","category":"sale","level":"high"},{"id":"sale-009","term":"地板价","category":"sale","level":"high"},{"id":"sale-010","term":"一折起","category":"sale","level":"high"},{"id":"sale-011","term":"全场一折","category":"sale","level":"high"},{"id":"sale-012","term":"0元购","category":"sale","level":"high"},{"id":"sale-013","term":"白送","category":"sale","level":"high"},{"id":"sale-014","term":"不要钱","category":"sale","level":"high"},{"id":"sale-015","term":"倒贴","category":"sale","level":"high"},{"id":"sale-016","term":"最后一天","category":"sale","level":"high","advice":"紧迫感话术须真实：写明活动起止时间；长期循环使用“最后一天”属虚假促销。"},{"id":"sale-017","term":"仅此一天","category":"sale","level":"high"},{"id":"sale-018","term":"仅此一次","category":"sale","level":"high"},{"id":"sale-019","term":"最后一次","category":"sale","level":"high"},{"id":"sale-020","term":"错过今天再等一年","category":"sale","level":"high"},{"id":"sale-021","term":"清仓大处理","category":"sale","level":"high"},{"id":"sale-022","term":"全年最低","category":"sale","level":"high","advice":"改为具体活动价并注明对比范围与期限；无法证明则删除。"},{"id":"sale-023","term":"年内最低","category":"sale","level":"high"},{"id":"sale-024","term":"历史最低价","category":"sale","level":"high"},{"id":"sale-025","term":"万人疯抢","category":"sale","level":"high","advice":"销量、抢购类数据须真实可查并说明来源与统计口径。"},{"id":"sale-026","term":"抢疯了","category":"sale","level":"high"},{"id":"sale-027","term":"卖疯了","category":"sale","level":"high"},{"id":"sale-028","term":"卖爆了","category":"sale","level":"high"},{"id":"sale-029","term":"全网爆卖","category":"sale","level":"high"},{"id":"sale-030","term":"销量破亿","category":"sale","level":"medium"},{"id":"sale-031","term":"人手一件","category":"sale","level":"high"},{"id":"sale-032","term":"人手必备","category":"sale","level":"high"},{"id":"sale-033","term":"全网都在用","category":"sale","level":"high"},{"id":"sale-034","term":"不买后悔","category":"sale","level":"high"},{"id":"sale-035","term":"错过后悔","category":"sale","level":"medium"},{"id":"sale-036","term":"错过等一年","category":"sale","level":"medium","advice":"改为明确的活动起止时间与适用范围，不用“错过等一年”等无法验证的紧迫感话术。"},{"id":"sale-037","term":"错过再等一年","category":"sale","level":"medium","advice":"改为明确的活动起止时间与适用范围，不用“错过等一年”等无法验证的紧迫感话术。"},{"id":"sale-038","term":"原价","category":"sale","level":"low","advice":"被比较的“原价”应为促销前七日内的最低成交价，并留存交易记录；否则不要标注对比价。"},{"id":"sale-039","term":"划线价","category":"sale","level":"low","advice":"划线价须真实、有依据，并说明其含义；虚构划线价属价格欺诈。"},{"id":"sale-040","term":"专柜价","category":"sale","level":"low","advice":"“专柜价/吊牌价”作为比较价须提供真实依据，避免虚构高对比价。"},{"id":"sale-041","term":"吊牌价","category":"sale","level":"low"},{"id":"sale-042","term":"原价 X / 现价 Y（正则）","category":"sale","level":"medium","pattern":"原价\\s*[¥￥]?\\s*\\d+(?:\\.\\d+)?[^。！？\\n]{0,14}(?:现价|特价|仅需|只要|到手价|活动价|秒杀价)\\s*[¥￥]?\\s*\\d+(?:\\.\\d+)?","advice":"被比较的原价须为促销前七日内最低成交价并留存依据；否则删除对比价，只标活动价与期限。"},{"id":"sale-043","term":"仅剩 X 件（正则）","category":"sale","level":"low","pattern":"仅剩\\s*\\d+\\s*(?:件|份|单|席|个|套|名额)","advice":"库存与名额倒计时须真实可验证，否则涉嫌制造虚假紧迫感。"},{"id":"claim-001","term":"包治","category":"claim","level":"high"},{"id":"claim-002","term":"包好","category":"claim","level":"high"},{"id":"claim-003","term":"保证有效","category":"claim","level":"high"},{"id":"claim-004","term":"保证见效","category":"claim","level":"high"},{"id":"claim-005","term":"神效","category":"claim","level":"high"},{"id":"claim-006","term":"奇效","category":"claim","level":"high"},{"id":"claim-007","term":"立竿见影","category":"claim","level":"high","advice":"删除即时见效承诺，改为客观使用周期与个体差异说明。"},{"id":"claim-008","term":"一次搞定","category":"claim","level":"high"},{"id":"claim-009","term":"一劳永逸","category":"claim","level":"high"},{"id":"claim-010","term":"永久有效","category":"claim","level":"high","advice":"删除“永久/终身”类承诺，改为明确的产品或服务期限。"},{"id":"claim-011","term":"终身有效","category":"claim","level":"high"},{"id":"claim-012","term":"永不失效","category":"claim","level":"high"},{"id":"claim-013","term":"彻底解决","category":"claim","level":"high"},{"id":"claim-014","term":"彻底根除","category":"claim","level":"high"},{"id":"claim-015","term":"包解决","category":"claim","level":"high"},{"id":"claim-016","term":"马上见效","category":"claim","level":"high"},{"id":"claim-017","term":"立即见效","category":"claim","level":"high"},{"id":"claim-018","term":"立刻见效","category":"claim","level":"high"},{"id":"claim-019","term":"瞬间见效","category":"claim","level":"high"},{"id":"claim-020","term":"秒见效","category":"claim","level":"high"},{"id":"claim-021","term":"当天见效","category":"claim","level":"high"},{"id":"claim-022","term":"当天有效","category":"claim","level":"high"},{"id":"claim-023","term":"马上有效","category":"claim","level":"high"},{"id":"claim-024","term":"立即有效","category":"claim","level":"high"},{"id":"claim-025","term":"特效","category":"claim","level":"medium","advice":"“特效/神效”属功效断言，改为客观功效数据与使用说明。"},{"id":"claim-026","term":"黑科技","category":"claim","level":"medium"},{"id":"claim-027","term":"独家配方","category":"claim","level":"medium"},{"id":"claim-028","term":"亲测有效","category":"claim","level":"medium"},{"id":"claim-029","term":"无限回购","category":"claim","level":"medium"},{"id":"claim-030","term":"回购率99%","category":"claim","level":"medium"},{"id":"claim-031","term":"风靡全球","category":"claim","level":"medium"},{"id":"claim-032","term":"畅销全球","category":"claim","level":"medium"},{"id":"claim-033","term":"全球热卖","category":"claim","level":"medium"},{"id":"claim-034","term":"出口欧美","category":"claim","level":"medium"},{"id":"claim-035","term":"欧美爆款","category":"claim","level":"medium"},{"id":"claim-036","term":"大牌同款","category":"claim","level":"medium","advice":"“同款/平替”不得贬低或搭便车他人品牌，需有事实依据并避免商标侵权。"},{"id":"claim-037","term":"大牌平替","category":"claim","level":"medium"},{"id":"claim-038","term":"奢牌同款","category":"claim","level":"medium"},{"id":"claim-039","term":"明星同款","category":"claim","level":"medium"},{"id":"claim-040","term":"网红同款","category":"claim","level":"medium"},{"id":"claim-041","term":"明星推荐","category":"claim","level":"medium","advice":"使用明星、网红名义推荐须取得授权并符合广告代言人规定。"},{"id":"claim-042","term":"FDA认证","category":"claim","level":"medium","advice":"不得虚构或夸大境外认证；如确有注册/认证，请写明具体类别、编号与出具机构。"},{"id":"claim-043","term":"CE认证","category":"claim","level":"medium"},{"id":"claim-044","term":"欧盟认证","category":"claim","level":"medium"},{"id":"claim-045","term":"欧美标准","category":"claim","level":"medium"},{"id":"claim-046","term":"国际标准","category":"claim","level":"medium"},{"id":"claim-047","term":"量子","category":"claim","level":"medium","advice":"普通商品宣称“量子”功效属伪科学概念，易被认定虚假宣传。"},{"id":"claim-048","term":"量子能量","category":"claim","level":"medium"},{"id":"claim-049","term":"量子保健","category":"claim","level":"medium"},{"id":"claim-050","term":"量子水","category":"claim","level":"medium"},{"id":"claim-051","term":"知名机构/名校背书（正则）","category":"claim","level":"medium","pattern":"(?:中科院|中国科学院|清华|北大|哈佛|牛津|剑桥|NASA|诺贝尔)[^，。！？\\n]{0,8}(?:研发|认证|推荐|合作|同款|背书)","advice":"不得虚构或夸大科研机构、高校、奖项背书；确有合作的须取得授权并写明合作内容与范围。"},{"id":"claim-052","term":"X 天见效/起效（正则）","category":"claim","level":"high","pattern":"(?:[一二两三四五六七八九十百\\d]+)\\s*(?:天|日|周|个月|月|个疗程|盒|瓶|贴|针|次)\\s*(?:见效|起效|有效)","advice":"删除时间—效果承诺；改为客观使用说明并提示个体差异。"},{"id":"re-001","term":"升值","category":"realestate","level":"high","advice":"房地产广告不得承诺升值或投资回报，请删除；可改为客观的区位与规划信息并注明来源。"},{"id":"re-002","term":"升值潜力","category":"realestate","level":"high"},{"id":"re-003","term":"升值空间","category":"realestate","level":"high"},{"id":"re-004","term":"投资回报","category":"realestate","level":"high"},{"id":"re-005","term":"即买即涨","category":"realestate","level":"high"},{"id":"re-006","term":"买到就是赚到","category":"realestate","level":"high"},{"id":"re-007","term":"售后包租","category":"realestate","level":"high"},{"id":"re-008","term":"包租","category":"realestate","level":"high","exclude":"包租婆"},{"id":"re-009","term":"返租","category":"realestate","level":"high"},{"id":"re-010","term":"返租回购","category":"realestate","level":"high"},{"id":"re-011","term":"以租代售","category":"realestate","level":"high"},{"id":"re-012","term":"稳收租金","category":"realestate","level":"high"},{"id":"re-013","term":"买房送学位","category":"realestate","level":"high"},{"id":"re-014","term":"保证入学","category":"realestate","level":"high"},{"id":"re-015","term":"买房送户口","category":"realestate","level":"high"},{"id":"re-016","term":"买房落户","category":"realestate","level":"high"},{"id":"re-017","term":"零首付","category":"realestate","level":"high","advice":"“零首付/首付分期/一成首付”涉嫌违规金融宣传，请删除并如实说明付款方式。"},{"id":"re-018","term":"首付分期","category":"realestate","level":"high"},{"id":"re-019","term":"一成首付","category":"realestate","level":"high"},{"id":"re-020","term":"首付5万起","category":"realestate","level":"high"},{"id":"re-021","term":"赠送面积","category":"realestate","level":"high","advice":"不得宣传“赠送面积/偷面积”，面积信息须以不动产登记与规划许可为准。"},{"id":"re-022","term":"买一层送一层","category":"realestate","level":"high"},{"id":"re-023","term":"偷面积","category":"realestate","level":"high"},{"id":"re-024","term":"学区房","category":"realestate","level":"high","advice":"不得承诺入学资格或学区划分；政策以教育部门当年公布为准，避免以此作卖点。"},{"id":"re-025","term":"学位房","category":"realestate","level":"high"},{"id":"re-026","term":"名校学区","category":"realestate","level":"high"},{"id":"re-027","term":"承诺学区","category":"realestate","level":"high"},{"id":"re-028","term":"名校学位","category":"realestate","level":"high"},{"id":"re-029","term":"不限购","category":"realestate","level":"medium","advice":"须以当地现行政策为准并注明政策有效期，避免误导。"},{"id":"re-030","term":"不限贷","category":"realestate","level":"medium"},{"id":"re-031","term":"以时间表示距离（正则）","category":"realestate","level":"high","pattern":"\\d+\\s*(?:分钟|小时)\\s*(?:车程|步行|直达|即达|可达|到达|可到|到(?:地铁|学校|医院|商圈|市中心|高铁|机场|火车站))","advice":"房地产广告不得以到达参照物所需时间表示位置；改为客观距离并注明数据来源。"},{"id":"re-032","term":"距 XX X 分钟（正则）","category":"realestate","level":"high","pattern":"(?:距|距离|离)[^，。！？\\n]{1,12}(?:仅|只有|不到)?\\s*\\d+(?:\\.\\d+)?\\s*(?:分钟|小时)","advice":"不得以到达所需时间表示项目位置；改为真实距离（米/公里）并注明来源。"},{"id":"re-033","term":"年升值/回报 X%（正则）","category":"realestate","level":"high","pattern":"(?:年|每年|年均)(?:升值|涨幅|回报|返租)\\s*(?:超|达|高达)?\\s*\\d+(?:\\.\\d+)?\\s*[%％]","advice":"删除升值或回报率承诺；房地产广告不得对未来收益作保证。"},{"id":"folk-001","term":"开光","category":"folk","level":"high","advice":"“开光/灵符/改运”等属迷信内容，违反公序良俗，请删除。"},{"id":"folk-002","term":"灵符","category":"folk","level":"high"},{"id":"folk-003","term":"符咒","category":"folk","level":"high"},{"id":"folk-004","term":"化太岁","category":"folk","level":"high"},{"id":"folk-005","term":"补财库","category":"folk","level":"high"},{"id":"folk-006","term":"还阴债","category":"folk","level":"high"},{"id":"folk-007","term":"改运","category":"folk","level":"high"},{"id":"folk-008","term":"改命","category":"folk","level":"high"},{"id":"folk-009","term":"消灾","category":"folk","level":"high"},{"id":"folk-010","term":"解厄","category":"folk","level":"high"},{"id":"folk-011","term":"逢凶化吉","category":"folk","level":"high"},{"id":"folk-012","term":"镇宅","category":"folk","level":"high"},{"id":"folk-013","term":"辟邪","category":"folk","level":"high"},{"id":"folk-014","term":"驱邪","category":"folk","level":"high"},{"id":"folk-015","term":"挡煞","category":"folk","level":"high"},{"id":"folk-016","term":"化煞","category":"folk","level":"high"},{"id":"folk-017","term":"转运","category":"folk","level":"medium","advice":"“转运/招财/旺夫”等暗示功效属迷信表述，请删除。"},{"id":"folk-018","term":"招财","category":"folk","level":"medium"},{"id":"folk-019","term":"旺财","category":"folk","level":"medium"},{"id":"folk-020","term":"旺夫","category":"folk","level":"medium"},{"id":"folk-021","term":"旺妻","category":"folk","level":"medium"},{"id":"folk-022","term":"克夫","category":"folk","level":"medium"},{"id":"folk-023","term":"风水","category":"folk","level":"medium","advice":"广告不得含有迷信内容；涉及传统文化内容时请改为客观的文化或设计表述。"},{"id":"folk-024","term":"看相","category":"folk","level":"medium"},{"id":"folk-025","term":"算命","category":"folk","level":"medium"},{"id":"folk-026","term":"占卜","category":"folk","level":"medium"},{"id":"folk-027","term":"测字","category":"folk","level":"medium"},{"id":"folk-028","term":"开运","category":"folk","level":"medium"},{"id":"folk-029","term":"招桃花","category":"folk","level":"medium"},{"id":"folk-030","term":"斩桃花","category":"folk","level":"medium"},{"id":"folk-031","term":"文昌塔","category":"folk","level":"medium"},{"id":"folk-032","term":"本命佛","category":"folk","level":"medium"},{"id":"folk-033","term":"太岁","category":"folk","level":"medium"},{"id":"folk-034","term":"犯太岁","category":"folk","level":"medium"}]};
+/* @adcheck-data:end */
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  var DATA = window.ADCHECK_DATA;
+  if (!DATA || !Array.isArray(DATA.rules)) {
+    document.getElementById('empty-state').innerHTML = '<h3>词库未加载</h3><p>请先运行 <code>python tools/build.py</code> 生成内嵌词库，或直接使用仓库中已构建好的 index.html。</p>';
+    return;
+  }
+
+  var LEVEL_WEIGHT = { high: 3, medium: 2, low: 1 };
+  var LEVEL_ORDER = ['high', 'medium', 'low'];
+  var LEVEL_MAP = {};
+  DATA.levels.forEach(function (l) { LEVEL_MAP[l.id] = l; });
+  var CAT_MAP = {};
+  DATA.categories.forEach(function (c) { CAT_MAP[c.id] = c; });
+
+  // ---------- 预编译规则 ----------
+  var COMPILED = DATA.rules.map(function (rule) {
+    var isRegex = !!rule.pattern;
+    var lower = isRegex ? '' : rule.term.toLowerCase();
+    return {
+      rule: rule,
+      isRegex: isRegex,
+      re: isRegex ? new RegExp(rule.pattern, 'gi') : null,
+      lower: lower,
+      excludeRe: rule.exclude ? new RegExp(rule.exclude, 'i') : null
+    };
+  });
+
+  // ---------- 核心匹配引擎（与 cli/adcheck.py 保持一致） ----------
+  function findMatches(text) {
+    if (!text) return [];
+    var lowerText = text.toLowerCase();
+    var candidates = [];
+    var i, c, idx, from, m, re;
+
+    for (i = 0; i < COMPILED.length; i++) {
+      c = COMPILED[i];
+      if (!c.isRegex) {
+        if (!c.lower) continue;
+        from = 0;
+        while ((idx = lowerText.indexOf(c.lower, from)) !== -1) {
+          candidates.push({ start: idx, end: idx + c.lower.length, rule: c.rule, excludeRe: c.excludeRe });
+          from = idx + c.lower.length;
+        }
+      } else {
+        re = new RegExp(c.re.source, c.re.flags);
+        while ((m = re.exec(text)) !== null) {
+          if (m[0].length === 0) { re.lastIndex++; continue; }
+          candidates.push({ start: m.index, end: m.index + m[0].length, rule: c.rule, excludeRe: c.excludeRe });
+        }
+      }
+    }
+
+    // 排除语境白名单（如“最高人民法院”“第一时间”）
+    var kept = [];
+    for (i = 0; i < candidates.length; i++) {
+      var cand = candidates[i];
+      if (cand.excludeRe) {
+        var ctx = text.slice(Math.max(0, cand.start - 10), Math.min(text.length, cand.end + 12));
+        if (cand.excludeRe.test(ctx)) continue;
+      }
+      kept.push(cand);
+    }
+
+    // 重叠消解：优先保留更长、等级更高的命中
+    kept.sort(function (a, b) {
+      var la = a.end - a.start, lb = b.end - b.start;
+      if (lb !== la) return lb - la;
+      var wa = LEVEL_WEIGHT[a.rule.level], wb = LEVEL_WEIGHT[b.rule.level];
+      if (wb !== wa) return wb - wa;
+      return a.start - b.start;
+    });
+    var chosen = [];
+    for (i = 0; i < kept.length; i++) {
+      var item = kept[i];
+      var overlap = false;
+      for (var j = 0; j < chosen.length; j++) {
+        if (item.start < chosen[j].end && item.end > chosen[j].start) { overlap = true; break; }
+      }
+      if (!overlap) chosen.push(item);
+    }
+    chosen.sort(function (a, b) { return a.start - b.start; });
+    chosen.forEach(function (h) { h.text = text.slice(h.start, h.end); });
+    return chosen;
+  }
+
+  function summarize(matches) {
+    var byLevel = { high: 0, medium: 0, low: 0 };
+    var byCategory = {};
+    var rulesSeen = {};
+    matches.forEach(function (m) {
+      byLevel[m.rule.level] = (byLevel[m.rule.level] || 0) + 1;
+      byCategory[m.rule.category] = (byCategory[m.rule.category] || 0) + 1;
+      rulesSeen[m.rule.id] = true;
+    });
+    return {
+      total: matches.length,
+      uniqueRules: Object.keys(rulesSeen).length,
+      categoryCount: Object.keys(byCategory).length,
+      byLevel: byLevel,
+      byCategory: byCategory
+    };
+  }
+
+  // ---------- 工具函数 ----------
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (ch) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+    });
+  }
+  function adviceOf(rule) { return rule.advice || CAT_MAP[rule.category].advice; }
+  function basisOf(rule) { return rule.basis || CAT_MAP[rule.category].basis; }
+  function formatNum(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- 状态 ----------
+  var state = {
+    text: '',
+    matches: [],
+    levelFilter: 'all',
+    activeRuleId: null,
+    libCategory: 'all',
+    libQuery: '',
+    libSelectedId: null
+  };
+
+  // ---------- DOM 引用 ----------
+  var inputEl = $('input');
+  var emptyEl = $('empty-state');
+  var bodyEl = $('result-body');
+  var headlineEl = $('summary-headline');
+  var chipsEl = $('summary-chips');
+  var highlightEl = $('highlight');
+  var paperCountEl = $('paper-count');
+  var filtersEl = $('level-filters');
+  var hitListEl = $('hit-list');
+
+  // ---------- 渲染：结果 ----------
+  function renderResults() {
+    var text = state.text;
+    if (!text.trim()) {
+      state.matches = [];
+      emptyEl.hidden = false;
+      bodyEl.hidden = true;
+      return;
+    }
+    state.matches = findMatches(text);
+    emptyEl.hidden = true;
+    bodyEl.hidden = false;
+    renderSummary();
+    renderHighlight();
+    renderFilters();
+    renderHitList();
+  }
+
+  function renderSummary() {
+    var s = summarize(state.matches);
+    if (s.total === 0) {
+      headlineEl.className = 'summary-headline clean';
+      headlineEl.textContent = '未发现命中词条';
+      chipsEl.innerHTML = '<span class="chip all"><span class="dot"></span>未命中</span>';
+      return;
+    }
+    headlineEl.className = 'summary-headline';
+    headlineEl.innerHTML = '命中 <span class="count">' + s.total + '</span> 处，涉及 ' + s.uniqueRules + ' 个词条、' + s.categoryCount + ' 个类目';
+    var html = '';
+    LEVEL_ORDER.forEach(function (lv) {
+      var n = s.byLevel[lv] || 0;
+      html += '<span class="chip ' + lv + (n === 0 ? ' zero' : '') + '"><span class="dot"></span>' + LEVEL_MAP[lv].name + ' ' + n + '</span>';
+    });
+    chipsEl.innerHTML = html;
+  }
+
+  function renderHighlight() {
+    var text = state.text;
+    var html = '';
+    var pos = 0;
+    state.matches.forEach(function (m) {
+      if (m.start > pos) html += esc(text.slice(pos, m.start));
+      var title = m.rule.term + ' · ' + LEVEL_MAP[m.rule.level].name + ' · ' + CAT_MAP[m.rule.category].name;
+      html += '<mark class="hit level-' + m.rule.level + '" data-rule="' + esc(m.rule.id) + '" title="' + esc(title) + '" tabindex="0" role="button">' + esc(text.slice(m.start, m.end)) + '</mark>';
+      pos = m.end;
+    });
+    if (pos < text.length) html += esc(text.slice(pos));
+    highlightEl.innerHTML = html;
+    paperCountEl.textContent = '共 ' + text.length + ' 字 · ' + state.matches.length + ' 处标注';
+  }
+
+  function groupMatchedRules() {
+    var groups = {};
+    state.matches.forEach(function (m, idx) {
+      var id = m.rule.id;
+      if (!groups[id]) groups[id] = { rule: m.rule, count: 0, firstIndex: idx, firstText: m.text, starts: [] };
+      groups[id].count++;
+      groups[id].starts.push(m.start);
+    });
+    return Object.keys(groups).map(function (k) { return groups[k]; });
+  }
+
+  function renderFilters() {
+    var s = summarize(state.matches);
+    var opts = [{ id: 'all', label: '全部 ' + state.matches.length }].concat(
+      LEVEL_ORDER.map(function (lv) { return { id: lv, label: LEVEL_MAP[lv].name + ' ' + (s.byLevel[lv] || 0) }; })
+    );
+    filtersEl.innerHTML = opts.map(function (o) {
+      return '<button type="button" class="filter-btn' + (state.levelFilter === o.id ? ' active' : '') + '" data-level="' + o.id + '">' + o.label + '</button>';
+    }).join('');
+  }
+
+  function renderHitList() {
+    var groups = groupMatchedRules();
+    groups.sort(function (a, b) {
+      var wa = LEVEL_WEIGHT[a.rule.level], wb = LEVEL_WEIGHT[b.rule.level];
+      if (wb !== wa) return wb - wa;
+      return a.firstIndex - b.firstIndex;
+    });
+    var shown = groups.filter(function (g) {
+      return state.levelFilter === 'all' || g.rule.level === state.levelFilter;
+    });
+    if (shown.length === 0) {
+      hitListEl.innerHTML = '<p style="grid-column:1/-1;color:var(--muted);font-size:14px;margin:4px 0;">该等级下没有命中项。</p>';
+      return;
+    }
+    hitListEl.innerHTML = shown.map(function (g) {
+      var r = g.rule;
+      var cat = CAT_MAP[r.category];
+      var sampleHtml = '';
+      if (r.pattern) {
+        sampleHtml = '<p class="hit-sample">正则规则 · 命中示例：<code>' + esc(g.firstText) + '</code></p>';
+      }
+      return '' +
+        '<article class="hit-card level-' + r.level + '" id="hit-' + esc(r.id) + '" data-rule="' + esc(r.id) + '">' +
+          '<div class="hit-top">' +
+            '<span class="badge level-' + r.level + '">' + esc(LEVEL_MAP[r.level].name) + '</span>' +
+            '<span class="hit-cat">' + esc(cat.name) + '</span>' +
+            '<span class="hit-count">×' + g.count + '</span>' +
+          '</div>' +
+          '<h4 class="hit-term">' + esc(r.term) + '</h4>' +
+          sampleHtml +
+          '<p class="hit-advice"><span class="label">改写建议</span>' + esc(adviceOf(r)) + '</p>' +
+          '<p class="hit-basis"><span class="label">依据</span>' + esc(basisOf(r)) + '</p>' +
+          '<div class="hit-foot">' +
+            '<button type="button" class="locate" data-rule="' + esc(r.id) + '">在原文中定位 ↑</button>' +
+            '<span class="hit-pos">首次出现于第 ' + (g.starts[0] + 1) + ' 字</span>' +
+          '</div>' +
+        '</article>';
+    }).join('');
+  }
+
+  function focusRule(ruleId, scrollToCard) {
+    var cards = hitListEl.querySelectorAll('.hit-card');
+    var target = null;
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute('data-rule') === ruleId) { target = cards[i]; break; }
+    }
+    if (!target) {
+      // 被等级筛选隐藏了 → 重置为全部
+      if (state.levelFilter !== 'all') {
+        state.levelFilter = 'all';
+        renderFilters();
+        renderHitList();
+        focusRule(ruleId, scrollToCard);
+      }
+      return;
+    }
+    if (scrollToCard) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    target.classList.remove('flash');
+    void target.offsetWidth;
+    target.classList.add('flash');
+  }
+
+  function flashMarks(ruleId) {
+    var marks = highlightEl.querySelectorAll('mark[data-rule="' + ruleId + '"]');
+    marks.forEach(function (mk) {
+      mk.classList.remove('flash');
+      void mk.offsetWidth;
+      mk.classList.add('flash');
+    });
+  }
+
+  function locateRule(ruleId) {
+    var first = highlightEl.querySelector('mark[data-rule="' + ruleId + '"]');
+    if (first) {
+      first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      flashMarks(ruleId);
+    }
+  }
+
+  // ---------- 交互：输入 ----------
+  var debounceTimer = null;
+  function scheduleCheck() {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(function () {
+      state.text = inputEl.value;
+      state.levelFilter = 'all';
+      renderResults();
+    }, 110);
+  }
+
+  inputEl.addEventListener('input', scheduleCheck);
+
+  inputEl.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(debounceTimer);
+      state.text = inputEl.value;
+      state.levelFilter = 'all';
+      renderResults();
+      $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  $('btn-check').addEventListener('click', function () {
+    clearTimeout(debounceTimer);
+    state.text = inputEl.value;
+    state.levelFilter = 'all';
+    renderResults();
+    if (state.text.trim()) $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  $('btn-clear').addEventListener('click', function () {
+    inputEl.value = '';
+    clearTimeout(debounceTimer);
+    state.text = '';
+    state.levelFilter = 'all';
+    renderResults();
+    inputEl.focus();
+  });
+
+  var DEMO_TEXT = '姐妹们冲！这款「焕颜修护精华」是药妆级配方，纯天然植物萃取，7天见效，28天美白淡斑，还能根治痘痘、淡化痘印。\n原价599，今天现价199，全网最低价，最后一天，错过再等一年！\n无刺激、零添加，100%安全，闭眼入不踩雷～';
+
+  $('btn-demo').addEventListener('click', function () {
+    inputEl.value = DEMO_TEXT;
+    clearTimeout(debounceTimer);
+    state.text = inputEl.value;
+    state.levelFilter = 'all';
+    renderResults();
+    inputEl.focus();
+    $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // ---------- 交互：结果区 ----------
+  highlightEl.addEventListener('click', function (e) {
+    var mk = e.target.closest ? e.target.closest('mark.hit') : null;
+    if (!mk) return;
+    focusRule(mk.getAttribute('data-rule'), true);
+  });
+  highlightEl.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var mk = e.target.closest ? e.target.closest('mark.hit') : null;
+    if (!mk) return;
+    e.preventDefault();
+    focusRule(mk.getAttribute('data-rule'), true);
+  });
+
+  filtersEl.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.filter-btn') : null;
+    if (!btn) return;
+    state.levelFilter = btn.getAttribute('data-level');
+    renderFilters();
+    renderHitList();
+  });
+
+  hitListEl.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.locate') : null;
+    if (!btn) return;
+    locateRule(btn.getAttribute('data-rule'));
+  });
+
+  // 复制报告
+  function buildReport() {
+    var s = summarize(state.matches);
+    var lines = [];
+    lines.push('【广告法违禁词检测报告】');
+    lines.push('原文 ' + state.text.length + ' 字 · 命中 ' + s.total + ' 处（高风险 ' + s.byLevel.high + ' / 中风险 ' + s.byLevel.medium + ' / 提示 ' + s.byLevel.low + '）');
+    lines.push('');
+    var groups = groupMatchedRules().sort(function (a, b) {
+      var wa = LEVEL_WEIGHT[a.rule.level], wb = LEVEL_WEIGHT[b.rule.level];
+      if (wb !== wa) return wb - wa;
+      return a.firstIndex - b.firstIndex;
+    });
+    if (groups.length === 0) lines.push('未发现命中词条。');
+    groups.forEach(function (g) {
+      var r = g.rule;
+      lines.push('[' + LEVEL_MAP[r.level].name + '] ' + r.term + ' · ' + CAT_MAP[r.category].name + ' ×' + g.count);
+      lines.push('  建议：' + adviceOf(r));
+      lines.push('  依据：' + basisOf(r));
+    });
+    lines.push('');
+    lines.push('声明：本结果仅作文案自查参考，不构成法律意见，不能替代监管部门认定或执业律师意见。');
+    lines.push('由「广告法违禁词检测器」本地离线生成');
+    return lines.join('\n');
+  }
+
+  $('btn-copy').addEventListener('click', function () {
+    var btn = this;
+    var text = buildReport();
+    function done(ok) {
+      var old = btn.textContent;
+      btn.textContent = ok ? '已复制 ✓' : '复制失败，请手动选择';
+      setTimeout(function () { btn.textContent = old; }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { fallbackCopy(text, done); });
+    } else {
+      fallbackCopy(text, done);
+    }
+  });
+
+  function fallbackCopy(text, cb) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+    document.body.removeChild(ta);
+    cb(ok);
+  }
+
+  // ---------- 词库浏览器 ----------
+  var libListEl = $('lib-list');
+  var libDetailEl = $('lib-detail');
+  var libSearchEl = $('lib-search');
+  var libCatsEl = $('lib-cats');
+
+  var catCounts = {};
+  DATA.rules.forEach(function (r) { catCounts[r.category] = (catCounts[r.category] || 0) + 1; });
+
+  function renderLibCats() {
+    var html = '<button type="button" class="cat-chip' + (state.libCategory === 'all' ? ' active' : '') + '" data-cat="all">全部<small>' + DATA.rules.length + '</small></button>';
+    DATA.categories.forEach(function (c) {
+      html += '<button type="button" class="cat-chip' + (state.libCategory === c.id ? ' active' : '') + '" data-cat="' + esc(c.id) + '">' + esc(c.name) + '<small>' + (catCounts[c.id] || 0) + '</small></button>';
+    });
+    libCatsEl.innerHTML = html;
+  }
+
+  function filteredRules() {
+    var q = state.libQuery.trim().toLowerCase();
+    return DATA.rules.filter(function (r) {
+      if (state.libCategory !== 'all' && r.category !== state.libCategory) return false;
+      if (!q) return true;
+      var hay = (r.term + ' ' + (r.pattern || '') + ' ' + adviceOf(r) + ' ' + basisOf(r) + ' ' + CAT_MAP[r.category].name).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+  }
+
+  var LIB_LIMIT = 1000;
+  function renderLibList() {
+    var list = filteredRules();
+    if (list.length === 0) {
+      libListEl.innerHTML = '<p class="lib-empty">没有找到匹配的词条，换个关键词试试。</p>';
+      return;
+    }
+    var shown = list.slice(0, LIB_LIMIT);
+    var html = shown.map(function (r) {
+      var sel = state.libSelectedId === r.id ? ' selected' : '';
+      return '<button type="button" class="lib-item lv-' + r.level + sel + '" data-id="' + esc(r.id) + '" title="' + esc(r.term + ' · ' + LEVEL_MAP[r.level].name + ' · ' + CAT_MAP[r.category].name) + '"><span class="ldot"></span>' + esc(r.term) + '</button>';
+    }).join('');
+    if (list.length > LIB_LIMIT) {
+      html += '<p class="lib-more">当前显示前 ' + LIB_LIMIT + ' 条，共 ' + list.length + ' 条；可用搜索缩小范围。</p>';
+    }
+    libListEl.innerHTML = html;
+  }
+
+  function renderLibDetail(ruleId) {
+    var r = null;
+    for (var i = 0; i < DATA.rules.length; i++) {
+      if (DATA.rules[i].id === ruleId) { r = DATA.rules[i]; break; }
+    }
+    if (!r) {
+      libDetailEl.innerHTML = '<p class="placeholder">点击左侧任意词条，查看它的风险等级、改写建议与法律依据。</p>';
+      return;
+    }
+    var cat = CAT_MAP[r.category];
+    var html = '' +
+      '<div class="meta-row">' +
+        '<span class="badge level-' + r.level + '">' + esc(LEVEL_MAP[r.level].name) + '</span>' +
+        '<span>' + esc(cat.name) + '</span>' +
+        '<span>·</span><span>' + esc(r.id) + '</span>' +
+      '</div>' +
+      '<h3>' + esc(r.term) + '</h3>';
+    if (r.pattern) {
+      html += '<div class="pattern-box">/' + esc(r.pattern) + '/gi</div>';
+    }
+    if (r.exclude) {
+      html += '<div class="pattern-box" style="border-style:dotted;">语境豁免：/' + esc(r.exclude) + '/i</div>';
+    }
+    html += '<p><span class="label">改写建议</span>' + esc(adviceOf(r)) + '</p>';
+    html += '<p><span class="label">法律依据</span>' + esc(basisOf(r)) + '</p>';
+    libDetailEl.innerHTML = html;
+  }
+
+  libCatsEl.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.cat-chip') : null;
+    if (!btn) return;
+    state.libCategory = btn.getAttribute('data-cat');
+    renderLibCats();
+    renderLibList();
+  });
+
+  libSearchEl.addEventListener('input', function () {
+    state.libQuery = libSearchEl.value;
+    renderLibList();
+  });
+
+  libListEl.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.lib-item') : null;
+    if (!btn) return;
+    state.libSelectedId = btn.getAttribute('data-id');
+    var items = libListEl.querySelectorAll('.lib-item');
+    items.forEach(function (el) { el.classList.toggle('selected', el === btn); });
+    renderLibDetail(state.libSelectedId);
+    if (window.innerWidth < 860) {
+      libDetailEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
+
+  // ---------- 静态内容初始化 ----------
+  function initStatic() {
+    var meta = DATA.meta;
+    var regexCount = DATA.rules.filter(function (r) { return !!r.pattern; }).length;
+    $('hero-stats').innerHTML = '已收录 <b>' + formatNum(meta.rule_count) + '</b> 条规则（含 ' + regexCount + ' 条正则）· ' + DATA.categories.length + ' 个类目 · v' + esc(meta.version);
+    $('library-sub').textContent = '共 ' + meta.rule_count + ' 条规则，其中 ' + regexCount + ' 条正则规则可覆盖更多变体；词库更新于 ' + meta.updated + '。点击词条可查看完整说明。';
+    $('footer-version').textContent = 'v' + meta.version;
+    $('disclaimer-text').textContent = meta.disclaimer;
+
+    var srcHtml = (meta.sources || []).map(function (s) {
+      var title = esc(s.name);
+      if (s.url) title = '<a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + title + '</a>';
+      var note = s.note ? '<span class="src-note">' + esc(s.note) + '</span>' : '';
+      return '<li>' + title + note + '</li>';
+    }).join('');
+    $('source-list').innerHTML = srcHtml;
+  }
+
+  initStatic();
+  renderLibCats();
+  renderLibList();
+
+  // ?demo=1 → 自动填入示例并检测（方便截图与分享）
+  try {
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('demo') === '1') {
+      inputEl.value = DEMO_TEXT;
+      state.text = DEMO_TEXT;
+      renderResults();
+    }
+  } catch (err) { /* ignore */ }
+})();
+</script>
+</body>
+</html>

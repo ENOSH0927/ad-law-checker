@@ -12,7 +12,7 @@
 
 ## 如何新增或修改词条
 
-广告法词库的数据源是 `data/words.json` 中的 `rules` 数组；平台规则的数据源是 `data/platforms.json` 中的 `rules` 数组。网页版与扩展的内嵌数据由脚本生成，**不要直接改 `index.html`、`extension/data.js` 或 `extension/platforms.js` 里的数据块**。
+广告法词库的数据源是 `data/words.json` 中的 `rules` 数组；平台规则的数据源是 `data/platforms.json` 中的 `rules` 数组；行业模式的数据源是 `data/industries.json` 中的 `industries` 数组。网页版与扩展的内嵌数据由脚本生成，**不要直接改 `index.html`、`extension/data.js`、`extension/platforms.js` 或 `extension/industries.js` 里的数据块**。
 
 一条广告法规则的结构：
 
@@ -68,6 +68,14 @@
 - 新增平台来源时，在 `data/platforms.json` 的 `sources` 中补充 `{id, short, name, authority, published, url, note}`，并确保 `url` 为官方公开链接。
 - `data/platforms.json` 的 `meta.version` 必须与 `data/words.json` 的 `meta.version` 保持一致；`meta.platform_rule_count` 必须等于 `rules` 数量。
 
+### 行业模式（v0.5.0，`data/industries.json`）
+
+- 顶层结构：`meta`（`version`、`updated`、`industry_count`、`extra_rule_count`、`note`、`disclaimer`）与 `industries` 数组。
+- 每个行业包含 `id`、`name`、`short`、`description`、`categories`（启用的基础类目 ID，必须存在于 `data/words.json` 的 `categories`）与 `extra_rules`。
+- 每条 `extra_rules` 字段：`id`（前缀 `ind-<行业缩写>-`，全局唯一）、`term`（同行业内唯一，且不要与基础词库 `term` 重复）、`category`（基础类目 ID）、`level`、`advice`、`rewrite`（单行）、`basis`、`source_ids`（引用 `data/words.json` 的 `meta.sources`）；可选 `pattern` / `exclude`（同样禁止 lookbehind）。
+- 行业专项规则仅在启用对应行业模式时参与检测，不改变基础词库的 `rule_count`；`meta.industry_count` 与 `meta.extra_rule_count` 必须与实际数量一致，`meta.version` 与主词库一致。
+- 自定义词库由用户自行导入（网页版 / 扩展弹窗 / CLI `--custom-rules`），格式见 README「行业模式与自定义词库」一节；解析逻辑以 `src/engine.js` 的 `parseCustomRules` 与 `cli/adcheck.py` 的 `parse_custom_rules_text` 为准，修改时请同步两端测试。
+
 ### 来源与类目豁免
 
 - 所有来源放在 `meta.sources`，每个来源是一个对象：`id`、`short`（界面展示的短名）、`name`、`authority`（发布机关）、`published`（发布日期 `YYYY-MM-DD`）、`effective`（施行/实施日期，可为空）、`url`（官方链接）、`note`（要点）。
@@ -103,10 +111,11 @@ node --test tests/engine.test.mjs
 
 都通过后再提交 PR；改动网页版 / 扩展 / 归一化逻辑时，建议再运行一次浏览器冒烟测试（`npm ci && npx playwright install chromium && npm run test:browser`）。`tools/build.py` 会重写以下自动生成文件，请一并提交：
 
-- `index.html` 中的 `@adcheck-opencc`、`@adcheck-data`、`@adcheck-platforms` 与 `@adcheck-engine` 标记块；
+- `index.html` 中的 `@adcheck-opencc`、`@adcheck-data`、`@adcheck-platforms`、`@adcheck-industries` 与 `@adcheck-engine` 标记块；
 - `extension/engine.js`（来自 `src/engine.js`）；
 - `extension/data.js`（来自 `data/words.json`）；
 - `extension/platforms.js`（来自 `data/platforms.json`）；
+- `extension/industries.js`（来自 `data/industries.json`）；
 - `extension/vendor/opencc-js/`（来自 `vendor/opencc-js/` 的 `t2cn.js` 副本与许可证文件）。
 
 只改匹配 / 改写 / 报告逻辑时，请修改唯一源文件 `src/engine.js`，不要手改 `index.html` 或 `extension/engine.js` 里的副本；`data/t2s.json` 由 `tools/gen_t2s.mjs` 生成，不要手改。第三方依赖准入原则：许可证合规（优先 MIT / Apache-2.0 / BSD 等宽松许可）、可离线自包含、保留 LICENSE / NOTICE 与来源，并同步更新 `THIRD_PARTY_NOTICES.md`。

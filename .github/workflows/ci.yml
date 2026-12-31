@@ -21,7 +21,7 @@ jobs:
         run: node tools/gen_t2s.mjs --check
       - name: 检查 JavaScript 语法
         run: |
-          for f in src/engine.js extension/background.js extension/content.js extension/popup.js extension/engine.js extension/data.js extension/platforms.js extension/vendor/opencc-js/t2cn.js; do
+          for f in src/engine.js extension/background.js extension/content.js extension/popup.js extension/engine.js extension/data.js extension/platforms.js extension/industries.js extension/vendor/opencc-js/t2cn.js; do
             node --check "$f"
           done
       - name: 运行 Python 单元测试
@@ -34,9 +34,16 @@ jobs:
           npx playwright install --with-deps chromium
       - name: 运行浏览器冒烟测试（网页版 + 扩展弹窗）
         run: npm run test:browser
-      - name: 演示命令行检测（含繁体 / 全角归一化、改写稿与平台规则）
+      - name: 演示命令行检测（含繁体 / 全角归一化、改写稿、平台规则、行业模式与批量检测）
         run: |
           python cli/adcheck.py "原价599现价199，全网最低价，7天见效，签约保过！" --rewrite --no-color || true
           python cli/adcheck.py "這款藥妝級配方，7天見效，全網最低價，１００％安全！" --rewrite --no-color
           python cli/adcheck.py "姐妹们看我主页，加我微信领福利" --platform xiaohongshu --rewrite --no-color
+          python cli/adcheck.py "包上名校，押题密卷，保分承诺！" --industry education --no-color
           python cli/adcheck.py --list-platforms
+          python cli/adcheck.py --list-industries
+          tmpdir="$(mktemp -d)"
+          printf '全网第一，包上名校！\n' > "$tmpdir/a.txt"
+          printf '今天天气不错，适合散步。\n' > "$tmpdir/b.txt"
+          python cli/adcheck.py --batch "$tmpdir" --out-dir "$tmpdir/out" --format md --no-color
+          test -f "$tmpdir/out/summary.md" && test -f "$tmpdir/out/a.txt.adcheck.md"

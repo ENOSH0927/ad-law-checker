@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "广告法违禁词检测器",
   "short_name": "广告法检测",
-  "version": "0.4.0",
-  "description": "本地离线检测广告法违禁词与小红书、抖音、微信、微博、B站、知乎、快手、淘宝天猫、京东、拼多多等 10 个平台规则，共 971 条规则；自动识别繁体与全角写法，文案不上传。",
+  "version": "0.5.0",
+  "description": "本地离线检测广告法违禁词与小红书、抖音、微信、微博、B站、知乎、快手、淘宝天猫、京东、拼多多等 10 个平台规则，共 971 条规则；新增 9 个行业模式与自定义词库，自动识别繁体与全角写法，文案不上传。",
   "permissions": ["contextMenus"],
   "icons": {
     "16": "icons/icon16.png",
@@ -27,7 +27,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["vendor/opencc-js/t2cn.js", "engine.js", "data.js", "platforms.js", "content.js"],
+      "js": ["vendor/opencc-js/t2cn.js", "engine.js", "data.js", "platforms.js", "industries.js", "content.js"],
       "run_at": "document_idle",
       "all_frames": false
     }

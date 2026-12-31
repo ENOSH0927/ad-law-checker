@@ -2,6 +2,40 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.5.0] - 2027-01-01
+
+### 新增
+
+- **行业模式（`data/industries.json`）**：
+  - 内置 **9 个行业**：教育培训 `education`、医疗医美 `medical-beauty`、食品保健 `food-health`、房地产 `realestate`、金融理财 `finance`、酒类 `alcohol`、母婴 `maternal`、招聘 `recruitment`、医疗器械 `medical-device`；每个行业包含常用基础类目白名单与专项规则，共 **49 条行业专项规则**（如教育培训「包上名校」「保证录取」「押题密卷」，医疗医美「当场见效」「零恢复期」，酒类「每天一杯养生」等）。
+  - 行业专项规则仅在启用对应行业模式时生效，不改变基础词库的 971 条规则数量；在网页版、扩展与 CLI 中均可选择行业，报告会标注「行业模式」。
+- **自定义词库**：
+  - 共用解析器 `ADCheckEngine.parseCustomRules`（JS）与 `parse_custom_rules_text` 等（Python）：支持每行 `词条 | 等级 | 改写建议 | 类目` 的竖线文本、带表头 CSV / TSV、JSON 数组或 `{"rules":[...]}`；等级兼容 `high/medium/low` 与 `高/中/低` 等写法；拒绝 lookbehind 正则、非法正则、含换行的改写建议与重复词条，并返回逐条错误信息。
+  - 自定义规则自动分配 `custom-001…` ID，标记 `custom: true`，类目缺省为「自定义词库」；**在行业模式下也始终生效**，报告会标注自定义规则数量，来源为空并附带「用户自定义规则，非官方词库」声明。
+  - 网页版输入区新增可折叠「自定义词库」面板（应用 / 导入文件 / 示例 / 清空，使用 `localStorage` 仅保存在本机浏览器）；扩展弹窗新增自定义词库面板，并通过 `chrome.tabs.sendMessage` 同步到当前标签页的悬浮球检测；CLI 新增 `--custom-rules FILE`（可重复指定）。
+- **批量检测**：
+  - 网页版新增「批量检测」区：一次选择最多 50 个文件（单个 ≤ 2MB），汇总文件数、有命中文件数、高风险文件数与命中总数，逐文件「载入编辑」，可下载 Markdown 批量汇总报告。
+  - CLI 新增 `--batch PATH_OR_GLOB`（可重复，也支持换行分隔多个路径；支持文件、目录递归与 glob，跳过依赖/构建目录与 `out-dir`）、`--out-dir DIR`、`--extensions LIST` 与 `--format csv`；`--out-dir` 会写入 `summary.md` / `summary.json` / `summary.csv` 与逐文件 `<文件名>.adcheck.md`（绝对路径按公共根目录取相对路径，Windows 不再生成深层盘符目录）。
+  - CLI `--file` / 批量读取新增 `.docx`（读取 `word/document.xml` 文本）与 `.xlsx`（读取共享字符串与工作表文本），仍仅使用 Python 标准库；文本文件增加 UTF-8 → GB18030/Big5 的编码回退。
+- **GitHub Action（`action.yml`）**：
+  - 复合 Action，输入 `paths`（文件/目录/glob，多行）、`format`、`out-dir`、`platform`、`industry`、`custom-rules`、`extensions`、`min-level`、`fail-on`、`write-summary`、`artifact-name`、`python-version`；自动把 Markdown 汇总写入 GitHub Step Summary，并按需上传报告 artifact。
+  - 新增 `examples/copy-check.yml` 与 `examples/workflow-dispatch.yml` 示例工作流；`fail-on: high` 时命中高风险会使任务失败，便于 PR 门禁。
+- **构建与同步**：`tools/build.py` 新增 `data/industries.json` 校验（版本、数量、类目、专项规则字段、来源、正则与词条去重）与 `/* @adcheck-industries:start */…/* @adcheck-industries:end */` 注入块，同步生成 `extension/industries.js`，并更新 manifest 内容脚本顺序为 `vendor/opencc-js/t2cn.js → engine.js → data.js → platforms.js → industries.js → content.js`。
+- **测试与 CI**：Python 测试增至 **64 条**（行业数据校验、行业模式类目过滤、自定义词库竖线/CSV/JSON/错误、批量检测与输出目录、docx/xlsx 读取、Action 文件与版本文档一致性）；Node 测试增至 **30 条**（行业模式、自定义解析、自定义优先级与报告）；浏览器冒烟测试扩展到行业模式、自定义词库、批量检测与下载汇总、扩展弹窗自定义词库。
+
+### 变更
+
+- 版本升至 `0.5.0`（`data/words.json`、`data/platforms.json`、`data/industries.json`、`package.json`、`package-lock.json`、`extension/manifest.json`、`extension/popup.html` 同步）。
+- 扩展弹窗与内容脚本接入行业模式与自定义词库；复制/下载的报告包含行业模式与自定义规则数量。
+- CLI `--version` 与 `--list-industries` 展示 9 个行业模式及专项规则数量。
+- 文档（README / extension/README / CONTRIBUTING）与 CI 工作流同步更新，CI 演示新增 `--list-industries`、批量检测与 GitHub Action 文件存在性检查。
+
+### 兼容性
+
+- `ADCheckEngine.create(data, platformData, options)` 新增可选 `options.industries` 与 `options.customRules`；`findMatches / findPlatformMatches / findAll` 新增可选 `opts.industry`。未传时行为与 v0.4 一致（完整基础词库，无行业专项规则）。
+- Python `Engine` / `Engine.from_file` 新增可选 `industries_data` / `industries_path` / `custom_rules` 参数；`text / json / md` 输出保持兼容，新增字段为向后兼容的附加项。
+- 运行时仍无第三方 Python 依赖；网页版与扩展离线自包含，唯一运行时第三方库仍是已内置的 `opencc-js`。
+
 ## [0.4.0] - 2026-12-30
 
 ### 新增

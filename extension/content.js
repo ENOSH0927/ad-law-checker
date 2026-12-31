@@ -10,7 +10,8 @@
   if (typeof window.ADCheckEngine === 'undefined' || !window.ADCHECK_DATA) return;
   window.__ADCHECK_CONTENT_LOADED__ = true;
 
-  var engine = window.ADCheckEngine.create(window.ADCHECK_DATA, window.ADCHECK_PLATFORMS || {});
+  var INDUSTRIES_DATA = window.ADCHECK_INDUSTRIES || { industries: [] };
+  var engine = window.ADCheckEngine.create(window.ADCHECK_DATA, window.ADCHECK_PLATFORMS || {}, { industries: INDUSTRIES_DATA });
   var REPO_URL = window.ADCheckEngine.REPO_URL;
   var LEVEL_ORDER = ['high', 'medium', 'low'];
   var LEVEL_NAME = {};
@@ -20,6 +21,8 @@
   (engine.platformCategories || []).forEach(function (c) { CAT_NAME[c.id] = c.name; });
   var PLATFORMS = engine.platforms || [];
   var PLATFORM_MAP = engine.platformMap || {};
+  var INDUSTRY_LIST = engine.industries || [];
+  var INDUSTRY_MAP = engine.industryMap || {};
   var MAX_LEN = 20000;
 
   // 根据当前网页域名自动匹配平台；未识别时为 all（全部平台）
@@ -47,6 +50,8 @@
     platformMatches: [],
     platform: detectPlatform(),
     autoPlatform: true,
+    industry: 'all',
+    customRules: [],
     rewrite: null,
     tab: 'hits',
     open: false,
@@ -212,6 +217,7 @@
             '<button type="button" class="x" id="p-close" aria-label="关闭">×</button>' +
           '</div>' +
           '<div class="plat-row"><span>平台规则</span><select id="p-platform" aria-label="选择平台规则"></select><span class="auto" id="p-plat-auto"></span></div>' +
+          '<div class="plat-row"><span>行业模式</span><select id="p-industry" aria-label="选择行业模式"></select><span class="auto" id="p-industry-note"></span></div>' +
           '<div class="summary" id="p-summary"></div>' +
           '<div class="tabs">' +
             '<button type="button" class="tab active" data-tab="hits" id="tab-hits">命中明细</button>' +
@@ -242,6 +248,8 @@
   var copyRewriteBtn = shadow.getElementById('p-copy-rewrite');
   var platformSelectEl = shadow.getElementById('p-platform');
   var platformAutoEl = shadow.getElementById('p-plat-auto');
+  var industrySelectEl = shadow.getElementById('p-industry');
+  var industryNoteEl = shadow.getElementById('p-industry-note');
 
   function renderPlatformSelect() {
     if (!platformSelectEl) return;
@@ -252,6 +260,20 @@
     platformSelectEl.innerHTML = html;
     platformSelectEl.value = state.platform;
     if (platformAutoEl) platformAutoEl.textContent = state.autoPlatform && state.platform !== 'all' ? '已自动识别当前平台' : '';
+  }
+
+  function renderIndustrySelect() {
+    if (!industrySelectEl) return;
+    var html = '<option value="all">全部行业</option>';
+    INDUSTRY_LIST.forEach(function (p) {
+      html += '<option value="' + esc(p.id) + '">' + esc(p.short || p.name) + '</option>';
+    });
+    industrySelectEl.innerHTML = html;
+    industrySelectEl.value = state.industry;
+    if (industryNoteEl) {
+      var ip = INDUSTRY_MAP[state.industry];
+      industryNoteEl.textContent = ip ? (ip.name || ip.short) : '';
+    }
   }
 
   // ---------- 渲染 ----------
@@ -330,7 +352,12 @@
       }
       var fb = engine.buildIssueUrl(r, matched, '浏览器扩展');
       var platTag = platformTagText(r);
-      var catText = (CAT_NAME[r.category] || r.category) + (platTag ? ' · 平台：' + platTag : '');
+      var catName = (engine.categoryOf(r) || {}).name || CAT_NAME[r.category] || r.category;
+      var tags = [];
+      if (platTag) tags.push('平台：' + platTag);
+      if (r.custom) tags.push('自定义规则');
+      else if (r.industryName) tags.push('行业专项·' + r.industryName);
+      var catText = catName + (tags.length ? ' · ' + tags.join(' · ') : '');
       return '' +
         '<div class="hit lv-' + r.level + (isPlatformRule(r) ? ' plat' : '') + '">' +
           '<div class="top">' +
@@ -422,7 +449,10 @@
     state.source = source || '';
     state.truncated = truncated;
     state.platform = state.platform || 'all';
-    state.matches = engine.findAll(text, { platforms: state.platform === 'all' ? [] : [state.platform] });
+    state.matches = engine.findAll(text, {
+      platforms: state.platform === 'all' ? [] : [state.platform],
+      industry: state.industry === 'all' ? '' : state.industry
+    });
     state.nationalMatches = state.matches.filter(function (m) { return m.scope !== 'platform'; });
     state.platformMatches = state.matches.filter(function (m) { return m.scope === 'platform'; });
     state.rewrite = engine.buildRewrite(text, state.matches);
@@ -464,7 +494,11 @@
   copyReportBtn.addEventListener('click', function () {
     var btn = this;
     if (!state.text.trim()) return;
-    copyText(engine.buildTextReport(state.text, state.nationalMatches, state.platformMatches), function (ok) {
+    var ip = INDUSTRY_MAP[state.industry];
+    copyText(engine.buildTextReport(state.text, state.nationalMatches, state.platformMatches, {
+      industryName: ip ? (ip.name || ip.short || ip.id) : '',
+      customRuleCount: state.customRules.length
+    }), function (ok) {
       flashButton(btn, ok, '已复制 ✓', '复制失败');
     });
   });
@@ -500,6 +534,13 @@
       } else {
         renderPlatformSelect();
       }
+    });
+  }
+  if (industrySelectEl) {
+    industrySelectEl.addEventListener('change', function () {
+      state.industry = industrySelectEl.value;
+      renderIndustrySelect();
+      if (state.text.trim()) runCheck(state.text, state.source);
     });
   }
   tabHitsEl.addEventListener('click', function () { setTab('hits'); });
@@ -568,7 +609,25 @@
     });
   }
 
+  // 接收扩展弹窗同步来的自定义词库（v0.5）；仅保存在本页内存，不落盘、不联网
+  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+      if (!msg || msg.type !== 'adcheck:customRules') return;
+      var source = Array.isArray(msg.rules) ? msg.rules : (msg.text || '');
+      var parsed = window.ADCheckEngine.parseCustomRules(source);
+      state.customRules = parsed.rules || [];
+      engine = window.ADCheckEngine.create(window.ADCHECK_DATA, window.ADCHECK_PLATFORMS || {}, {
+        industries: INDUSTRIES_DATA,
+        customRules: state.customRules
+      });
+      if (state.text && state.text.trim()) runCheck(state.text, state.source, { open: false });
+      else updateOrb();
+      try { sendResponse({ ok: true, count: state.customRules.length }); } catch (err) { /* ignore */ }
+    });
+  }
+
   renderPlatformSelect();
+  renderIndustrySelect();
 
   // 挂载（documentElement 可能尚未就绪时等待）
   function mount() {

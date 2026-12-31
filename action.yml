@@ -1,0 +1,119 @@
+name: '广告法违禁词检测（ad-law-checker）'
+description: '本地离线检测中文文案中的广告法违禁词、平台规则与行业专项风险；支持批量、自定义词库与 Step Summary 汇总。'
+author: 'ENOSH0927'
+branding:
+  icon: 'shield'
+  color: 'orange'
+
+inputs:
+  paths:
+    description: '待检测的文件、目录或 glob，多个路径用换行分隔；目录会递归扫描（支持 .txt/.md/.csv/.json/.html/.srt/.vtt 等）'
+    required: true
+  format:
+    description: '输出到日志的汇总格式：text / md / json / csv'
+    required: false
+    default: 'md'
+  out-dir:
+    description: '报告输出目录（写入 summary.md / summary.json / summary.csv 与逐文件 .adcheck.md）；留空则不写文件'
+    required: false
+    default: 'adcheck-report'
+  platform:
+    description: '检测的平台规则：all 全部、none 关闭，或逗号分隔的平台 ID（如 xiaohongshu,taobao）'
+    required: false
+    default: 'all'
+  industry:
+    description: '行业模式 ID（如 education / medical-beauty / food-health / realestate）；留空检测完整基础词库'
+    required: false
+    default: ''
+  custom-rules:
+    description: '自定义词库文件路径（JSON / CSV / TSV / 每行一条），多个路径用换行分隔'
+    required: false
+    default: ''
+  extensions:
+    description: '批量扫描的扩展名（逗号分隔、不带点）；留空使用默认列表'
+    required: false
+    default: ''
+  min-level:
+    description: '仅检测不低于该等级的规则：low / medium / high'
+    required: false
+    default: 'low'
+  fail-on:
+    description: '存在达到该等级及以上的命中时使任务失败：high / medium / low / never'
+    required: false
+    default: 'high'
+  write-summary:
+    description: '是否把 Markdown 汇总写入 GitHub Step Summary'
+    required: false
+    default: 'true'
+  artifact-name:
+    description: '上传的报告 artifact 名称（仅在 out-dir 非空时上传）；留空不上传'
+    required: false
+    default: 'adcheck-report'
+  python-version:
+    description: '运行脚本使用的 Python 版本'
+    required: false
+    default: '3.12'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: 安装 Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    # 退出码 1 表示 fail-on 触发了高风险命中，由本步骤结束时如实传递给任务。
+    - name: 运行广告法违禁词批量检测
+      id: adcheck
+      shell: bash
+      env:
+        ADCHECK_PATHS: ${{ inputs.paths }}
+        ADCHECK_FORMAT: ${{ inputs.format }}
+        ADCHECK_OUT_DIR: ${{ inputs.out-dir }}
+        ADCHECK_PLATFORM: ${{ inputs.platform }}
+        ADCHECK_INDUSTRY: ${{ inputs.industry }}
+        ADCHECK_CUSTOM_RULES: ${{ inputs.custom-rules }}
+        ADCHECK_EXTENSIONS: ${{ inputs.extensions }}
+        ADCHECK_MIN_LEVEL: ${{ inputs.min-level }}
+        ADCHECK_FAIL_ON: ${{ inputs.fail-on }}
+        ADCHECK_WRITE_SUMMARY: ${{ inputs.write-summary }}
+      run: |
+        set -euo pipefail
+        args=(--batch "$ADCHECK_PATHS" --format "$ADCHECK_FORMAT" --min-level "$ADCHECK_MIN_LEVEL" --fail-on "$ADCHECK_FAIL_ON" --no-color)
+        if [ -n "$ADCHECK_OUT_DIR" ]; then args+=(--out-dir "$ADCHECK_OUT_DIR"); fi
+        if [ -n "$ADCHECK_PLATFORM" ]; then args+=(--platform "$ADCHECK_PLATFORM"); fi
+        if [ -n "$ADCHECK_INDUSTRY" ]; then args+=(--industry "$ADCHECK_INDUSTRY"); fi
+        if [ -n "$ADCHECK_EXTENSIONS" ]; then args+=(--extensions "$ADCHECK_EXTENSIONS"); fi
+        if [ -n "$ADCHECK_CUSTOM_RULES" ]; then
+          while IFS= read -r line; do
+            line="${line%$'\r'}"
+            if [ -n "$line" ]; then args+=(--custom-rules "$line"); fi
+          done <<< "$ADCHECK_CUSTOM_RULES"
+        fi
+        set +e
+        python "${{ github.action_path }}/cli/adcheck.py" "${args[@]}" | tee adcheck-action-output.txt
+        status=${PIPESTATUS[0]}
+        set -e
+        if [ "$ADCHECK_WRITE_SUMMARY" = "true" ]; then
+          {
+            echo "## 广告法违禁词检测结果"
+            echo ""
+            if [ -n "$ADCHECK_OUT_DIR" ] && [ -s "$ADCHECK_OUT_DIR/summary.md" ]; then
+              cat "$ADCHECK_OUT_DIR/summary.md"
+            elif [ "$ADCHECK_FORMAT" = "md" ] && [ -s adcheck-action-output.txt ]; then
+              cat adcheck-action-output.txt
+            else
+              echo "检测已完成，退出码：$status。请在日志或 artifact 中查看完整报告。"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit "$status"
+
+    - name: 上传检测报告
+      if: always() && inputs.out-dir != '' && inputs.artifact-name != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.out-dir }}
+        if-no-files-found: ignore
+        retention-days: 14

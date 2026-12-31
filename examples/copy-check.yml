@@ -1,0 +1,39 @@
+# 示例：在 push / PR 时批量检测仓库中的文案目录
+# 使用方法：复制到 .github/workflows/copy-check.yml，并修改 paths 为你的文案目录
+name: 文案合规体检
+
+on:
+  push:
+    paths:
+      - 'copy/**'
+      - 'marketing/**'
+  pull_request:
+    paths:
+      - 'copy/**'
+      - 'marketing/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ad-law-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 广告法违禁词检测（教育行业模式）
+        uses: ENOSH0927/ad-law-checker@main
+        with:
+          paths: |
+            copy
+            marketing
+          format: md
+          out-dir: adcheck-report
+          platform: all
+          industry: education
+          # 如已准备自己的品牌禁用词文件，可取消下一行注释并填写路径
+          # custom-rules: brand-rules.txt
+          fail-on: high
+          write-summary: true
+          artifact-name: adcheck-report

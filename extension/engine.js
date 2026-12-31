@@ -12,6 +12,203 @@
   var LEVEL_WEIGHT = { high: 3, medium: 2, low: 1 };
   var LEVEL_ORDER = ['high', 'medium', 'low'];
   var REPO_URL = 'https://github.com/ENOSH0927/ad-law-checker';
+  var CUSTOM_CATEGORY = {
+    id: 'custom',
+    name: '自定义词库',
+    advice: '请结合内部合规规范改写。',
+    basis: '用户自定义规则（非官方词库），请自行核实依据。',
+    exemption: '自定义规则由用户自行维护，仅作内部自查参考。',
+    source_ids: []
+  };
+
+  // ---------- v0.5 自定义词库解析（网页版 / 扩展 / Node 共用） ----------
+  function splitDelimitedLine(line, delim) {
+    var out = [], cur = '', inQuote = false, i, ch;
+    for (i = 0; i < line.length; i++) {
+      ch = line.charAt(i);
+      if (inQuote) {
+        if (ch === '"') {
+          if (line.charAt(i + 1) === '"') { cur += '"'; i++; }
+          else inQuote = false;
+        } else {
+          cur += ch;
+        }
+      } else if (ch === '"') {
+        inQuote = true;
+      } else if (ch === delim) {
+        out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function normalizeCustomLevel(value) {
+    var s = String(value == null ? '' : value).trim().toLowerCase();
+    if (!s) return 'medium';
+    if (s === 'high' || s === '高' || s === '高风险') return 'high';
+    if (s === 'medium' || s === '中' || s === '中风险') return 'medium';
+    if (s === 'low' || s === '低' || s === '提示' || s === '低风险') return 'low';
+    return '';
+  }
+
+  var CUSTOM_HEADER_ALIASES = {
+    term: ['term', 'word', '词条', '词语', '关键词'],
+    level: ['level', '等级', '风险等级'],
+    category: ['category', '类目', '分类'],
+    advice: ['advice', '建议', '改写建议'],
+    rewrite: ['rewrite', 'replace', '替换', '建议替换'],
+    basis: ['basis', '依据'],
+    pattern: ['pattern', 'regex', '正则'],
+    exclude: ['exclude', '排除', '语境豁免'],
+    id: ['id', '编号']
+  };
+
+  function headerFieldOf(cell) {
+    var c = String(cell || '').trim().toLowerCase();
+    for (var field in CUSTOM_HEADER_ALIASES) {
+      if (Object.prototype.hasOwnProperty.call(CUSTOM_HEADER_ALIASES, field) &&
+          CUSTOM_HEADER_ALIASES[field].indexOf(c) !== -1) return field;
+    }
+    return '';
+  }
+
+  function normalizeCustomRule(raw, label, errors) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      if (errors) errors.push(label + '：不是有效的规则对象');
+      return null;
+    }
+    var term = String(raw.term != null ? raw.term : (raw.word != null ? raw.word : (raw['词条'] != null ? raw['词条'] : ''))).trim();
+    var pattern = String(raw.pattern != null ? raw.pattern : '').trim();
+    if (!term && !pattern) {
+      if (errors) errors.push(label + '：缺少词条（term）或正则（pattern）');
+      return null;
+    }
+    var level = normalizeCustomLevel(raw.level != null ? raw.level : raw['等级']);
+    if (!level) {
+      if (errors) errors.push(label + '：等级只能是 high / medium / low（或 高风险 / 中风险 / 提示）');
+      return null;
+    }
+    var category = String(raw.category != null ? raw.category : (raw['类目'] != null ? raw['类目'] : 'custom')).trim() || 'custom';
+    var advice = String(raw.advice != null ? raw.advice : (raw['改写建议'] != null ? raw['改写建议'] : '')).trim();
+    var rewrite = String(raw.rewrite != null ? raw.rewrite : (raw['建议替换'] != null ? raw['建议替换'] : '')).trim();
+    var basis = String(raw.basis != null ? raw.basis : (raw['依据'] != null ? raw['依据'] : '')).trim();
+    var exclude = String(raw.exclude != null ? raw.exclude : (raw['语境豁免'] != null ? raw['语境豁免'] : '')).trim();
+    if (rewrite.indexOf('\n') !== -1 || rewrite.indexOf('\r') !== -1) {
+      if (errors) errors.push(label + '：改写建议不能包含换行');
+      return null;
+    }
+    if (pattern) {
+      if (pattern.indexOf('(?<') !== -1) {
+        if (errors) errors.push(label + '：正则不支持 lookbehind（避免跨浏览器不兼容）');
+        return null;
+      }
+      try { new RegExp(pattern, 'gi'); } catch (err) {
+        if (errors) errors.push(label + '：正则格式错误（' + (err && err.message ? err.message : String(err)) + '）');
+        return null;
+      }
+    }
+    if (exclude) {
+      try { new RegExp(exclude, 'i'); } catch (err) {
+        if (errors) errors.push(label + '：语境豁免正则格式错误（' + (err && err.message ? err.message : String(err)) + '）');
+        return null;
+      }
+    }
+    var rule = {
+      term: term || pattern,
+      category: category,
+      level: level,
+      advice: advice || CUSTOM_CATEGORY.advice,
+      basis: basis || CUSTOM_CATEGORY.basis
+    };
+    if (raw.id) rule.id = String(raw.id).trim();
+    if (pattern) rule.pattern = pattern;
+    if (exclude) rule.exclude = exclude;
+    if (rewrite) rule.rewrite = rewrite;
+    return rule;
+  }
+
+  function parseCustomRules(input) {
+    var errors = [];
+    var rawItems = [];
+    var rules = [];
+    if (input == null || input === '') return { rules: rules, errors: errors };
+
+    function collect(obj) {
+      if (Array.isArray(obj)) {
+        obj.forEach(function (item, i) { rawItems.push({ item: item, label: '第 ' + (i + 1) + ' 条' }); });
+      } else if (obj && typeof obj === 'object' && Array.isArray(obj.rules)) {
+        obj.rules.forEach(function (item, i) { rawItems.push({ item: item, label: '第 ' + (i + 1) + ' 条' }); });
+      } else if (obj && typeof obj === 'object') {
+        rawItems.push({ item: obj, label: '第 1 条' });
+      } else {
+        errors.push('自定义词库格式不正确：应为 JSON 数组、{ rules: [...] }、CSV 或每行一个词条');
+      }
+    }
+
+    if (typeof input === 'string') {
+      var s = input.replace(/^\uFEFF/, '').trim();
+      if (!s) return { rules: rules, errors: errors };
+      if (s.charAt(0) === '[' || s.charAt(0) === '{') {
+        try { return parseCustomRules(JSON.parse(s)); } catch (err) {
+          return { rules: [], errors: ['JSON 解析失败：' + (err && err.message ? err.message : String(err))] };
+        }
+      }
+      var lines = s.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l && l.charAt(0) !== '#'; });
+      if (!lines.length) return { rules: rules, errors: errors };
+      var delim = '';
+      var probe = lines[0];
+      if (probe.indexOf('\t') !== -1) delim = '\t';
+      else if (probe.indexOf(',') !== -1) delim = ',';
+      else if (probe.indexOf('|') !== -1) delim = '|';
+      if (!delim) {
+        lines.forEach(function (line, i) { rawItems.push({ item: { term: line }, label: '第 ' + (i + 1) + ' 行' }); });
+      } else {
+        var rows = lines.map(function (l) { return splitDelimitedLine(l, delim); });
+        var map = null;
+        if (rows.length) {
+          var fields = rows[0].map(headerFieldOf);
+          var recognized = fields.filter(function (f) { return !!f; }).length;
+          if (recognized >= 1 && fields.indexOf('term') !== -1) {
+            map = fields;
+            rows = rows.slice(1);
+          }
+        }
+        var order = ['term', 'level', 'rewrite', 'category', 'advice', 'basis', 'pattern', 'exclude'];
+        rows.forEach(function (cells, i) {
+          if (!cells.some(function (c) { return c !== ''; })) return;
+          var obj = {};
+          if (map) {
+            map.forEach(function (field, idx) { if (field && idx < cells.length) obj[field] = cells[idx]; });
+          } else {
+            order.forEach(function (field, idx) { if (idx < cells.length) obj[field] = cells[idx]; });
+          }
+          rawItems.push({ item: obj, label: '第 ' + (i + (map ? 2 : 1)) + ' 行' });
+        });
+      }
+    } else {
+      collect(input);
+    }
+
+    var seenTerms = {};
+    rawItems.forEach(function (entry) {
+      var clean = normalizeCustomRule(entry.item, entry.label, errors);
+      if (!clean) return;
+      if (!clean.pattern) {
+        var key = clean.term.toLowerCase();
+        if (seenTerms[key]) {
+          errors.push(entry.label + '：词条重复「' + clean.term + '」，已跳过');
+          return;
+        }
+        seenTerms[key] = true;
+      }
+      rules.push(clean);
+    });
+    return { rules: rules, errors: errors };
+  }
 
   function create(data, platformData, options) {
     if (!data || !Array.isArray(data.rules)) throw new Error('词库数据格式不正确');
@@ -61,7 +258,7 @@
     platformSources.forEach(function (s) { if (s && s.id) platformSourceMap[s.id] = s; });
 
     // ---------- 预编译规则 ----------
-    var compiled = rules.map(function (rule) {
+    function compileRule(rule) {
       var isRegex = !!rule.pattern;
       return {
         rule: rule,
@@ -70,17 +267,59 @@
         lower: isRegex ? '' : String(rule.term).toLowerCase(),
         excludeRe: rule.exclude ? new RegExp(rule.exclude, 'i') : null
       };
+    }
+    var compiled = rules.map(compileRule);
+    var pCompiled = platformRules.map(compileRule);
+
+    // ---------- v0.5 行业模式数据 ----------
+    var industryPayload = options.industries || {};
+    var industryList = Array.isArray(industryPayload) ? industryPayload : (industryPayload.industries || []);
+    var industryMap = {}, industryRules = {}, industryCompiled = {};
+    industryList.forEach(function (profile) {
+      if (!profile || !profile.id) return;
+      industryMap[profile.id] = profile;
+      var extras = (profile.extra_rules || []).map(function (r) {
+        var copy = {};
+        for (var k in r) if (Object.prototype.hasOwnProperty.call(r, k)) copy[k] = r[k];
+        copy.industry = profile.id;
+        copy.industryName = profile.name || profile.short || profile.id;
+        return copy;
+      });
+      industryRules[profile.id] = extras;
+      var catSet = {};
+      (profile.categories || []).forEach(function (c) { catSet[c] = true; });
+      var baseForIndustry = compiled.filter(function (c) { return catSet[c.rule.category]; });
+      industryCompiled[profile.id] = extras.map(compileRule).concat(baseForIndustry);
     });
-    var pCompiled = platformRules.map(function (rule) {
-      var isRegex = !!rule.pattern;
-      return {
-        rule: rule,
-        isRegex: isRegex,
-        re: isRegex ? new RegExp(rule.pattern, 'gi') : null,
-        lower: isRegex ? '' : String(rule.term).toLowerCase(),
-        excludeRe: rule.exclude ? new RegExp(rule.exclude, 'i') : null
-      };
+
+    // ---------- v0.5 自定义词库 ----------
+    var customInput = options.customRules;
+    if (typeof customInput === 'string') customInput = parseCustomRules(customInput).rules;
+    if (!Array.isArray(customInput)) customInput = [];
+    var usedIds = {};
+    rules.forEach(function (r) { if (r && r.id) usedIds[r.id] = true; });
+    platformRules.forEach(function (r) { if (r && r.id) usedIds[r.id] = true; });
+    var customRules = [];
+    var customSeq = 0;
+    customInput.forEach(function (raw, idx) {
+      var ignoreErrors = [];
+      var clean = normalizeCustomRule(raw, '自定义规则 ' + (idx + 1), ignoreErrors);
+      if (!clean) return;
+      var id = (clean.id && !usedIds[clean.id]) ? clean.id : '';
+      if (!id) {
+        do {
+          customSeq++;
+          id = 'custom-' + ('000' + customSeq).slice(-3);
+        } while (usedIds[id]);
+      }
+      usedIds[id] = true;
+      clean.id = id;
+      clean.custom = true;
+      clean.category = clean.category || 'custom';
+      clean.source_ids = [];
+      customRules.push(clean);
     });
+    var customCompiled = customRules.map(compileRule);
 
     // 全角字母 / 数字 / 常见符号 → 半角；保留中文全角标点（，。！？：；（）等），避免改变正则规则的排除语境
     var FULLWIDTH_MAP = {
@@ -246,12 +485,25 @@
     }
 
     function findMatches(text, opts) {
-      return scan(text, opts, compiled);
+      opts = opts || {};
+      var profile = (opts.industry && opts.industry !== 'all') ? industryMap[opts.industry] : null;
+      var base = profile ? industryCompiled[profile.id] : compiled;
+      // 自定义规则优先于基础词库，确保同位置命中时用户规则可见
+      var list = customCompiled.concat(base);
+      return scan(text, opts, list);
     }
 
     function findPlatformMatches(text, opts) {
       if (!pCompiled.length) return [];
-      return scan(text, opts, pCompiled);
+      opts = opts || {};
+      var profile = (opts.industry && opts.industry !== 'all') ? industryMap[opts.industry] : null;
+      var list = pCompiled;
+      if (profile && profile.platform_categories && profile.platform_categories.length) {
+        var allowed = {};
+        profile.platform_categories.forEach(function (c) { allowed[c] = true; });
+        list = pCompiled.filter(function (c) { return allowed[c.rule.category]; });
+      }
+      return scan(text, opts, list);
     }
 
     // 同时检测广告法规则与平台规则，并消解两类规则之间的位置重叠
@@ -306,7 +558,8 @@
 
     // ---------- 规则元信息 ----------
     function categoryOf(rule) {
-      return catMap[rule.category] || platformCatMap[rule.category] || { id: rule.category, name: rule.category, advice: '', basis: '', source_ids: [] };
+      if (rule && rule.category === 'custom' && !catMap[rule.category] && !platformCatMap[rule.category]) return CUSTOM_CATEGORY;
+      return catMap[rule.category] || platformCatMap[rule.category] || (rule && rule.custom ? CUSTOM_CATEGORY : { id: rule.category, name: rule.category, advice: '', basis: '', source_ids: [] });
     }
     function levelOf(rule) {
       return levelMap[rule.level] || { id: rule.level, name: rule.level };
@@ -319,6 +572,7 @@
     function sourceById(id) { return sourceMap[id] || platformSourceMap[id] || null; }
 
     function sourcesForRule(rule) {
+      if (rule && rule.custom) return [];
       var cat = categoryOf(rule);
       var ids = (rule.source_ids && rule.source_ids.length) ? rule.source_ids : (cat.source_ids || []);
       var out = [];
@@ -444,13 +698,16 @@
     }
 
     // ---------- 纯文本报告（复制到聊天/文档） ----------
-    function buildTextReport(text, matches, platformMatches) {
+    function buildTextReport(text, matches, platformMatches, opts) {
+      opts = opts || {};
       var s = summarize(matches);
       var hasPlatform = Array.isArray(platformMatches);
       var ps = hasPlatform ? summarize(platformMatches) : null;
       var lines = [];
       lines.push('【广告法违禁词检测报告】');
       lines.push('原文 ' + text.length + ' 字 · 广告法命中 ' + s.total + ' 处（高风险 ' + s.byLevel.high + ' / 中风险 ' + s.byLevel.medium + ' / 提示 ' + s.byLevel.low + '）');
+      if (opts.industryName) lines.push('行业模式：' + opts.industryName);
+      if (opts.customRuleCount) lines.push('自定义词库：' + opts.customRuleCount + ' 条（用户自定义规则，非官方词库）');
       if (hasPlatform) {
         lines.push('平台规则命中 ' + ps.total + ' 处（高风险 ' + ps.byLevel.high + ' / 中风险 ' + ps.byLevel.medium + ' / 提示 ' + ps.byLevel.low + '）');
       }
@@ -523,6 +780,8 @@
           lines.push('- 检测平台：' + (Array.isArray(opts.platformNames) ? opts.platformNames.join('、') : String(opts.platformNames)));
         }
       }
+      if (opts.industryName) lines.push('- 行业模式：' + opts.industryName);
+      if (opts.customRuleCount) lines.push('- 自定义词库：' + opts.customRuleCount + ' 条（用户自定义规则，非官方词库）');
       lines.push('- 涉及：' + s.uniqueRules + ' 个广告法词条、' + s.categoryCount + ' 个类目' +
         (hasPlatform ? '；' + ps.uniqueRules + ' 个平台规则、' + ps.categoryCount + ' 个平台类目' : ''));
       lines.push('- 工具：广告法违禁词检测器 v' + (meta.version || '?') + '（本地离线运行，文案不上传）');
@@ -657,6 +916,12 @@
       platformRules: platformRules,
       platformSources: platformSources,
       platformMeta: platformMeta,
+      industries: industryList,
+      industryMap: industryMap,
+      industryRules: industryRules,
+      customRules: customRules,
+      customRuleCount: customRules.length,
+      industryRuleCount: industryList.reduce(function (n, p) { return n + ((p && p.extra_rules && p.extra_rules.length) || 0); }, 0),
       normalize: function (text) { return getNormalized(String(text || '')).text; },
       normalizer: { enabled: normalizationEnabled, opencc: !!converter, name: normalizerName },
       findMatches: findMatches,
@@ -686,6 +951,8 @@
 
   return {
     create: create,
+    parseCustomRules: parseCustomRules,
+    CUSTOM_CATEGORY: CUSTOM_CATEGORY,
     LEVEL_WEIGHT: LEVEL_WEIGHT,
     LEVEL_ORDER: LEVEL_ORDER,
     REPO_URL: REPO_URL

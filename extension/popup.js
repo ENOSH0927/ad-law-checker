@@ -16,12 +16,16 @@
   }
 
   var PDATA = window.ADCHECK_PLATFORMS || {};
-  var engine = ENGINE.create(DATA, PDATA);
+  var INDUSTRIES = window.ADCHECK_INDUSTRIES || { industries: [] };
+  var CUSTOM_STORAGE_KEY = 'adcheck.customRules.v1';
+  var engine = ENGINE.create(DATA, PDATA, { industries: INDUSTRIES });
   var LEVEL_ORDER = ['high', 'medium', 'low'];
   var LEVEL_NAME = {};
   engine.levels.forEach(function (l) { LEVEL_NAME[l.id] = l.name; });
   var PLATFORMS = engine.platforms || [];
   var PLATFORM_MAP = engine.platformMap || {};
+  var INDUSTRY_LIST = engine.industries || [];
+  var INDUSTRY_MAP = engine.industryMap || {};
 
   function isPlatformRule(rule) { return !!(rule && rule.platforms && rule.platforms.length); }
   function platformTagText(rule) {
@@ -31,7 +35,7 @@
     return names.join(' / ');
   }
 
-  var state = { text: '', matches: [], nationalMatches: [], platformMatches: [], platform: 'all', rewrite: null, tab: 'hits' };
+  var state = { text: '', matches: [], nationalMatches: [], platformMatches: [], platform: 'all', industry: 'all', customRules: [], rewrite: null, tab: 'hits' };
   var MAX_LEN = 20000;
 
   var DEMO_TEXT = '姐妹们冲！这款「焕颜修护精华」是药妆级配方，纯天然植物萃取，7天见效，28天美白淡斑，还能根治痘痘、淡化痘印。\n' +
@@ -53,11 +57,11 @@
   $('ver').textContent = 'v' + (meta.version || '?');
   var totalRuleCount = Number(meta.rule_count || 0) + engine.platformRules.length;
   var sub = document.querySelector('.head-text p');
-  if (sub) sub.textContent = '本地离线检测 · 文案不上传 · ' + totalRuleCount + ' 条规则';
+  if (sub) sub.textContent = '本地离线检测 · 文案不上传 · ' + totalRuleCount + ' 条规则 · ' + INDUSTRY_LIST.length + ' 个行业模式';
   $('disclaimer').textContent = meta.disclaimer || '';
   var regexCount = engine.rules.filter(function (r) { return !!r.pattern; }).length;
   var rewriteCount = engine.rules.filter(function (r) { return !!r.rewrite; }).length;
-  $('foot-stats').textContent = '广告法 ' + meta.rule_count + ' 条 + 平台规则 ' + engine.platformRules.length + ' 条 · ' + PLATFORMS.length + ' 个平台';
+  $('foot-stats').textContent = '广告法 ' + meta.rule_count + ' + 平台 ' + engine.platformRules.length + ' · ' + PLATFORMS.length + ' 平台 · ' + INDUSTRY_LIST.length + ' 行业';
   $('link-repo').href = REPO_URL;
   $('link-feedback').href = REPO_URL + '/issues/new/choose';
 
@@ -80,6 +84,110 @@
       state.platform = platformSelectEl.value;
       runCheck(true);
     });
+  }
+
+  // 行业模式选择
+  var industrySelectEl = $('industry-select');
+  var industryNoteEl = $('industry-note');
+  function renderIndustrySelect() {
+    if (!industrySelectEl) return;
+    var html = '<option value="all">全部行业（完整词库）</option>';
+    INDUSTRY_LIST.forEach(function (p) {
+      html += '<option value="' + esc(p.id) + '">' + esc(p.name || p.short || p.id) + '（' + ((p.extra_rules || []).length) + ' 条专项）</option>';
+    });
+    industrySelectEl.innerHTML = html;
+    industrySelectEl.value = state.industry;
+    if (industryNoteEl) {
+      var ip = INDUSTRY_MAP[state.industry];
+      industryNoteEl.textContent = ip ? (ip.short || ip.name) : (INDUSTRY_LIST.length + ' 个模式');
+    }
+  }
+  renderIndustrySelect();
+  if (industrySelectEl) {
+    industrySelectEl.addEventListener('change', function () {
+      state.industry = industrySelectEl.value;
+      renderIndustrySelect();
+      runCheck(true);
+    });
+  }
+
+  // 自定义词库（v0.5）：仅保存在本机扩展弹窗，并同步到当前标签页的悬浮球检测
+  var customInputEl = $('custom-input');
+  var customSummaryEl = $('custom-summary');
+  var customStatusEl = $('custom-status');
+  var customErrorsEl = $('custom-errors');
+  function makeEngine() {
+    return ENGINE.create(DATA, PDATA, { industries: INDUSTRIES, customRules: state.customRules });
+  }
+  function showCustomErrors(errors) {
+    if (!customErrorsEl) return;
+    if (!errors || !errors.length) {
+      customErrorsEl.hidden = true;
+      customErrorsEl.textContent = '';
+      return;
+    }
+    customErrorsEl.hidden = false;
+    customErrorsEl.textContent = '未应用：' + errors.slice(0, 6).join('；');
+  }
+  function updateCustomUi() {
+    var n = state.customRules.length;
+    if (customSummaryEl) customSummaryEl.textContent = n ? ('已启用 ' + n + ' 条') : '未启用';
+    if (customStatusEl) customStatusEl.textContent = n ? ('当前检测含 ' + n + ' 条自定义规则') : '';
+  }
+  function broadcastCustomRules() {
+    if (typeof chrome === 'undefined' || !chrome.tabs || !chrome.tabs.query || !chrome.tabs.sendMessage) return;
+    try {
+      chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+        if (chrome.runtime && chrome.runtime.lastError) return;
+        if (!tabs || !tabs[0] || tabs[0].id == null) return;
+        try {
+          chrome.tabs.sendMessage(tabs[0].id, { type: 'adcheck:customRules', rules: state.customRules }, function () {
+            if (chrome.runtime && chrome.runtime.lastError) { /* 当前页面没有注入检测脚本时忽略 */ }
+          });
+        } catch (err) { /* ignore */ }
+      });
+    } catch (err) { /* ignore */ }
+  }
+  function applyCustom(text, persist) {
+    var parsed = ENGINE.parseCustomRules(String(text || ''));
+    if (parsed.errors && parsed.errors.length) {
+      showCustomErrors(parsed.errors);
+      return false;
+    }
+    state.customRules = parsed.rules || [];
+    showCustomErrors([]);
+    engine = makeEngine();
+    if (persist) {
+      try {
+        if (String(text || '').trim()) localStorage.setItem(CUSTOM_STORAGE_KEY, String(text || ''));
+        else localStorage.removeItem(CUSTOM_STORAGE_KEY);
+      } catch (err) { /* 无法写入本地存储时仍在本弹窗生效 */ }
+    }
+    updateCustomUi();
+    broadcastCustomRules();
+    if (state.text.trim()) runCheck(true);
+    return true;
+  }
+  if (customInputEl) {
+    $('btn-custom-apply').addEventListener('click', function () {
+      applyCustom(customInputEl.value, true);
+    });
+    $('btn-custom-clear').addEventListener('click', function () {
+      customInputEl.value = '';
+      applyCustom('', true);
+    });
+    var savedCustom = '';
+    try { savedCustom = localStorage.getItem(CUSTOM_STORAGE_KEY) || ''; } catch (err) { savedCustom = ''; }
+    if (savedCustom) {
+      customInputEl.value = savedCustom;
+      var parsedSaved = ENGINE.parseCustomRules(savedCustom);
+      if (parsedSaved.rules && parsedSaved.rules.length && !(parsedSaved.errors || []).length) {
+        state.customRules = parsedSaved.rules;
+        engine = makeEngine();
+      }
+    }
+    updateCustomUi();
+    broadcastCustomRules();
   }
 
   // 扩展弹窗内统一用 chrome.tabs 打开外部链接，避免弹窗被链接导航覆盖
@@ -144,8 +252,13 @@
           }).join('') + '</div>';
         }
         var fb = engine.buildIssueUrl(r, matched, '扩展弹窗');
+        var tagTexts = [];
         var platTag = platformTagText(r);
-        var catHtml = esc(engine.categoryOf(r).name) + (platTag ? '<span class="plat-tag">' + esc(platTag) + '</span>' : '');
+        if (platTag) tagTexts.push(platTag);
+        if (r.custom) tagTexts.push('自定义规则');
+        else if (r.industryName) tagTexts.push('行业专项·' + r.industryName);
+        var tagsHtml = tagTexts.map(function (t) { return '<span class="plat-tag">' + esc(t) + '</span>'; }).join('');
+        var catHtml = esc(engine.categoryOf(r).name) + tagsHtml;
         return '<div class="hit lv-' + r.level + '">' +
           '<div class="hit-top">' +
             '<span class="badge lv-' + r.level + '">' + esc(LEVEL_NAME[r.level]) + '</span>' +
@@ -199,7 +312,10 @@
     var go = function () {
       var text = inputEl.value || '';
       state.text = text.length > MAX_LEN ? text.slice(0, MAX_LEN) : text;
-      state.matches = engine.findAll(state.text, { platforms: state.platform === 'all' ? [] : [state.platform] });
+      state.matches = engine.findAll(state.text, {
+        platforms: state.platform === 'all' ? [] : [state.platform],
+        industry: state.industry === 'all' ? '' : state.industry
+      });
       state.nationalMatches = state.matches.filter(function (m) { return m.scope !== 'platform'; });
       state.platformMatches = state.matches.filter(function (m) { return m.scope === 'platform'; });
       state.rewrite = engine.buildRewrite(state.text, state.matches);
@@ -245,7 +361,7 @@
     }
     var copyRep = e.target.closest ? e.target.closest('#btn-copy-report2') : null;
     if (copyRep) {
-      copyWithFeedback(copyRep, engine.buildTextReport(state.text, state.nationalMatches, state.platformMatches), '已复制报告 ✓');
+      copyWithFeedback(copyRep, engine.buildTextReport(state.text, state.nationalMatches, state.platformMatches, reportOpts()), '已复制报告 ✓');
     }
   });
 
@@ -277,9 +393,17 @@
     }
   }
 
+  function reportOpts() {
+    var ip = INDUSTRY_MAP[state.industry];
+    return {
+      industryName: ip ? (ip.name || ip.short || ip.id) : '',
+      customRuleCount: state.customRules.length
+    };
+  }
+
   $('btn-copy-report').addEventListener('click', function () {
     if (!state.text.trim()) { flashHint(this, '请先输入文案'); return; }
-    copyWithFeedback(this, engine.buildTextReport(state.text, state.nationalMatches, state.platformMatches), '已复制 ✓');
+    copyWithFeedback(this, engine.buildTextReport(state.text, state.nationalMatches, state.platformMatches, reportOpts()), '已复制 ✓');
   });
 
   function flashHint(btn, msg) {
@@ -299,7 +423,9 @@
     var md = engine.buildMarkdownReport(state.text, state.nationalMatches, {
       generatedAt: stamp,
       platformMatches: state.platformMatches,
-      platformNames: platformNames
+      platformNames: platformNames,
+      industryName: reportOpts().industryName,
+      customRuleCount: reportOpts().customRuleCount
     });
     var blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     var url = URL.createObjectURL(blob);

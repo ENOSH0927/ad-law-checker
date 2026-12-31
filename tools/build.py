@@ -24,12 +24,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "words.json"
 PLATFORM_PATH = ROOT / "data" / "platforms.json"
+INDUSTRY_PATH = ROOT / "data" / "industries.json"
 T2S_PATH = ROOT / "data" / "t2s.json"
 ENGINE_PATH = ROOT / "src" / "engine.js"
 HTML_PATH = ROOT / "index.html"
 MANIFEST_PATH = ROOT / "extension" / "manifest.json"
 EXT_DATA_PATH = ROOT / "extension" / "data.js"
 EXT_PLATFORMS_PATH = ROOT / "extension" / "platforms.js"
+EXT_INDUSTRIES_PATH = ROOT / "extension" / "industries.js"
 EXT_ENGINE_PATH = ROOT / "extension" / "engine.js"
 VENDOR_OPENCC_PATH = ROOT / "vendor" / "opencc-js" / "t2cn.js"
 EXT_VENDOR_OPENCC_DIR = ROOT / "extension" / "vendor" / "opencc-js"
@@ -39,6 +41,8 @@ DATA_START = "/* @adcheck-data:start */"
 DATA_END = "/* @adcheck-data:end */"
 PLATFORMS_START = "/* @adcheck-platforms:start */"
 PLATFORMS_END = "/* @adcheck-platforms:end */"
+INDUSTRIES_START = "/* @adcheck-industries:start */"
+INDUSTRIES_END = "/* @adcheck-industries:end */"
 OPENCC_START = "/* @adcheck-opencc:start */"
 OPENCC_END = "/* @adcheck-opencc:end */"
 ENGINE_START = "/* @adcheck-engine:start */"
@@ -54,6 +58,11 @@ def load_data() -> dict:
 
 def load_platforms() -> dict:
     with PLATFORM_PATH.open(encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_industries() -> dict:
+    with INDUSTRY_PATH.open(encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -200,7 +209,7 @@ def validate(data: dict) -> list[str]:
             scripts = []
             for cs in manifest.get("content_scripts", []):
                 scripts.extend(cs.get("js", []))
-            expected_scripts = ["vendor/opencc-js/t2cn.js", "engine.js", "data.js", "platforms.js", "content.js"]
+            expected_scripts = ["vendor/opencc-js/t2cn.js", "engine.js", "data.js", "platforms.js", "industries.js", "content.js"]
             if scripts != expected_scripts:
                 errors.append(
                     f"extension/manifest.json 的 content_scripts 应为 {expected_scripts}，实际 {scripts}"
@@ -334,7 +343,92 @@ def validate_platforms(data: dict, pdata: dict) -> list[str]:
     return errors
 
 
-def stats(data: dict, pdata: dict | None = None) -> str:
+def validate_industries(data: dict, industries: dict) -> list[str]:
+    errors: list[str] = []
+    meta = data.get("meta", {})
+    imeta = industries.get("meta", {})
+    if imeta.get("version") != meta.get("version"):
+        errors.append(f"industries.json 版本 {imeta.get('version')} 与 words.json 版本 {meta.get('version')} 不一致")
+    levels = {l["id"] for l in data.get("levels", [])}
+    cats = {c["id"] for c in data.get("categories", [])}
+    source_ids = {s.get("id") for s in meta.get("sources", []) if isinstance(s, dict)}
+    base_ids = {r.get("id") for r in data.get("rules", []) if isinstance(r, dict)}
+    base_terms = {r.get("term") for r in data.get("rules", []) if isinstance(r, dict)}
+    profiles = industries.get("industries", [])
+    if not isinstance(profiles, list) or not profiles:
+        errors.append("industries.json 缺少 industries 数组")
+        return errors
+    if imeta.get("industry_count") != len(profiles):
+        errors.append(f"industries.json meta.industry_count={imeta.get('industry_count')} 与实际 {len(profiles)} 不一致")
+    ids, extra_ids, extra_terms = set(), set(), set()
+    extra_total = 0
+    for p in profiles:
+        if not isinstance(p, dict):
+            errors.append("industries.json 存在非对象行业配置")
+            continue
+        pid = p.get("id")
+        for key in ("id", "name", "short", "description", "categories"):
+            if not p.get(key):
+                errors.append(f"行业 {pid or '?'} 缺少 {key}")
+        if pid:
+            if pid in ids:
+                errors.append(f"行业 id 重复: {pid}")
+            ids.add(pid)
+        pcats = p.get("categories", [])
+        if not isinstance(pcats, list) or not pcats:
+            errors.append(f"行业 {pid} 的 categories 必须是非空数组")
+        else:
+            for c in pcats:
+                if c not in cats:
+                    errors.append(f"行业 {pid} 引用了未知类目: {c}")
+        extras = p.get("extra_rules", [])
+        if not isinstance(extras, list):
+            errors.append(f"行业 {pid} 的 extra_rules 必须是数组")
+            continue
+        extra_total += len(extras)
+        for r in extras:
+            rid = r.get("id")
+            for key in ("id", "term", "category", "level", "advice", "basis", "source_ids"):
+                if not r.get(key):
+                    errors.append(f"行业 {pid} 的专项规则缺少 {key}: {rid or r.get('term')}")
+            if rid in extra_ids or rid in base_ids:
+                errors.append(f"行业专项规则重复 id: {rid}")
+            extra_ids.add(rid)
+            term = r.get("term")
+            if term in extra_terms or term in base_terms:
+                errors.append(f"行业专项规则词条与现有规则重复: {term}")
+            extra_terms.add(term)
+            if r.get("category") not in cats:
+                errors.append(f"{rid} 的行业专项类目无效: {r.get('category')}")
+            if r.get("level") not in levels:
+                errors.append(f"{rid} 的行业专项等级无效: {r.get('level')}")
+            for sid in r.get("source_ids", []):
+                if sid not in source_ids:
+                    errors.append(f"{rid} 引用了未知来源: {sid}")
+            for key in ("pattern", "exclude"):
+                if r.get(key):
+                    try:
+                        re.compile(r[key])
+                    except re.error as exc:  # noqa: PERF203
+                        errors.append(f"{rid} 的 {key} 不是合法正则: {exc}")
+                    if key == "pattern" and "(?<" in r[key]:
+                        errors.append(f"{rid} 的 pattern 使用了 lookbehind（浏览器兼容性要求禁止）")
+            if "rewrite" in r:
+                rw = r["rewrite"]
+                if not isinstance(rw, str) or not rw.strip():
+                    errors.append(f"{rid} 的 rewrite 必须是非空字符串")
+                elif "\n" in rw:
+                    errors.append(f"{rid} 的 rewrite 不能包含换行")
+                elif "$" in rw and not r.get("pattern"):
+                    errors.append(f"{rid} 的 rewrite 使用了 $ 占位符但不是正则规则")
+    if imeta.get("extra_rule_count") != extra_total:
+        errors.append(f"industries.json meta.extra_rule_count={imeta.get('extra_rule_count')} 与实际 {extra_total} 不一致")
+    if not imeta.get("disclaimer"):
+        errors.append("industries.json meta.disclaimer 不能为空")
+    return errors
+
+
+def stats(data: dict, pdata: dict | None = None, idata: dict | None = None) -> str:
     by_cat = Counter(r["category"] for r in data["rules"])
     by_level = Counter(r["level"] for r in data["rules"])
     regex_count = sum(1 for r in data["rules"] if r.get("pattern"))
@@ -356,6 +450,12 @@ def stats(data: dict, pdata: dict | None = None) -> str:
         )
         for p in pdata["platforms"]:
             lines.append(f"  - {p['name']}: {p_by_platform[p['id']]}")
+    if idata:
+        extra_total = sum(len(p.get("extra_rules", [])) for p in idata.get("industries", []))
+        lines.append(
+            f"行业模式 v{idata.get('meta', {}).get('version', '?')} · {len(idata.get('industries', []))} 个行业"
+            f" · 专项规则 {extra_total} 条（仅在对应行业模式下启用，不改变基础词库数量）"
+        )
     return "\n".join(lines)
 
 
@@ -374,11 +474,12 @@ def expected_block(start: str, end: str, content: str) -> str:
     return f"{start}\n{content}\n{end}"
 
 
-def render_html(html: str, data: dict, engine_src: str, pdata: dict, opencc_src: str) -> str:
+def render_html(html: str, data: dict, engine_src: str, pdata: dict, industries: dict, opencc_src: str) -> str:
     out = html
     for start, end, content in (
         (DATA_START, DATA_END, payload(data, "ADCHECK_DATA")),
         (PLATFORMS_START, PLATFORMS_END, payload(pdata, "ADCHECK_PLATFORMS")),
+        (INDUSTRIES_START, INDUSTRIES_END, payload(industries, "ADCHECK_INDUSTRIES")),
         (OPENCC_START, OPENCC_END, opencc_src.strip()),
         (ENGINE_START, ENGINE_END, engine_src.strip()),
     ):
@@ -389,10 +490,11 @@ def render_html(html: str, data: dict, engine_src: str, pdata: dict, opencc_src:
     return out
 
 
-def expected_ext_files(data: dict, engine_src: str, pdata: dict, opencc_src: str) -> dict[Path, str]:
+def expected_ext_files(data: dict, engine_src: str, pdata: dict, industries: dict, opencc_src: str) -> dict[Path, str]:
     files = {
         EXT_DATA_PATH: GEN_NOTE + payload(data, "ADCHECK_DATA") + "\n",
         EXT_PLATFORMS_PATH: GEN_NOTE + payload(pdata, "ADCHECK_PLATFORMS") + "\n",
+        EXT_INDUSTRIES_PATH: GEN_NOTE + payload(industries, "ADCHECK_INDUSTRIES") + "\n",
         EXT_ENGINE_PATH: GEN_NOTE + engine_src,
         EXT_VENDOR_OPENCC_DIR / "t2cn.js": GEN_NOTE + opencc_src,
     }
@@ -410,8 +512,15 @@ def main() -> int:
 
     data = load_data()
     pdata = load_platforms()
+    idata = load_industries()
     t2s = load_t2s()
-    errors = validate(data) + validate_platforms(data, pdata) + validate_t2s(t2s) + validate_vendor()
+    errors = (
+        validate(data)
+        + validate_platforms(data, pdata)
+        + validate_industries(data, idata)
+        + validate_t2s(t2s)
+        + validate_vendor()
+    )
     if errors:
         print("✗ 校验失败：")
         for e in errors[:30]:
@@ -423,11 +532,11 @@ def main() -> int:
     engine_src = ENGINE_PATH.read_text(encoding="utf-8")
     opencc_src = VENDOR_OPENCC_PATH.read_text(encoding="utf-8")
     html = HTML_PATH.read_text(encoding="utf-8")
-    new_html = render_html(html, data, engine_src, pdata, opencc_src)
-    ext_files = expected_ext_files(data, engine_src, pdata, opencc_src)
+    new_html = render_html(html, data, engine_src, pdata, idata, opencc_src)
+    ext_files = expected_ext_files(data, engine_src, pdata, idata, opencc_src)
 
     if args.check:
-        print(stats(data, pdata))
+        print(stats(data, pdata, idata))
         stale: list[str] = []
         if new_html != html:
             stale.append("index.html（内嵌数据、平台规则或引擎与源文件不一致）")
@@ -453,7 +562,7 @@ def main() -> int:
             path.write_text(content, encoding="utf-8", newline="\n")
             changed.append(str(path.relative_to(ROOT)))
 
-    print(stats(data, pdata))
+    print(stats(data, pdata, idata))
     if changed:
         print("✓ 校验通过，已同步: " + ", ".join(changed))
     else:

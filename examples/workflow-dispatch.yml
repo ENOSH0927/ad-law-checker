@@ -1,0 +1,28 @@
+# ad-law-checker 的官方 GitHub Action
+# 用法：在 workflow 的 steps 中 `uses: ENOSH0927/ad-law-checker@main`（或指定版本 tag）
+# 详见仓库根目录 README.md 的「GitHub Action 集成」章节。
+
+name: 广告法违禁词检测（示例）
+
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: '待检测的文件或目录（多个路径用换行分隔）'
+        required: false
+        default: '.'
+
+permissions:
+  contents: read
+
+jobs:
+  adcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ENOSH0927/ad-law-checker@main
+        with:
+          paths: ${{ inputs.paths }}
+          format: md
+          out-dir: adcheck-report
+          fail-on: high

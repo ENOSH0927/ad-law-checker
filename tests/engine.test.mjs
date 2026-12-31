@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const ADCheckEngine = require(path.join(ROOT, 'src', 'engine.js'));
 const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'words.json'), 'utf8'));
 const PDATA = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'platforms.json'), 'utf8'));
+const IDATA = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'industries.json'), 'utf8'));
 const OpenCC = require(path.join(ROOT, 'vendor', 'opencc-js', 't2cn.js'));
 const engine = ADCheckEngine.create(DATA, PDATA);
 const openEngine = ADCheckEngine.create(DATA, PDATA, { opencc: OpenCC });
@@ -21,8 +22,9 @@ const DEMO = '姐妹们冲！这款「焕颜修护精华」是药妆级配方，
   '无刺激、零添加，100%安全，闭眼入不踩雷～';
 
 test('词库与版本信息', () => {
-  assert.equal(engine.meta.version, '0.4.0');
-  assert.equal(PDATA.meta.version, '0.4.0');
+  assert.equal(engine.meta.version, '0.5.0');
+  assert.equal(PDATA.meta.version, '0.5.0');
+  assert.equal(IDATA.meta.version, '0.5.0');
   assert.equal(engine.rules.length, engine.meta.rule_count);
   assert.ok(engine.rules.filter((r) => r.rewrite).length >= 400);
   assert.ok(engine.categories.every((c) => Array.isArray(c.source_ids) && c.source_ids.length && c.exemption));
@@ -324,4 +326,87 @@ test('v0.4 normalize:false 可关闭归一化，且不依赖 OpenCC', () => {
   const standalone = ADCheckEngine.create(DATA, PDATA);
   assert.equal(standalone.normalizer.enabled, true);
   assert.equal(standalone.normalizer.opencc, false);
+});
+// ---------- v0.5 行业模式与自定义词库 ----------
+const industryEngine = ADCheckEngine.create(DATA, PDATA, { industries: IDATA });
+const IND_ID = 'education';
+const customParsed = ADCheckEngine.parseCustomRules('全网第一 | high | 深受用户喜爱 | absolute\n自家特供 | 中 | 正规渠道产品\n# 注释行\n');
+const customEngine = ADCheckEngine.create(DATA, PDATA, { industries: IDATA, customRules: customParsed.rules });
+
+test('v0.5 行业数据加载与统计', () => {
+  assert.equal(industryEngine.industries.length, 9);
+  assert.equal(industryEngine.industryRuleCount, 49);
+  const edu = industryEngine.industryMap.education;
+  assert.ok(edu && edu.name === '教育培训');
+  assert.equal(industryEngine.industryRules.education.length, 5);
+  assert.ok(industryEngine.industryRules.education.every((r) => r.industry === 'education' && r.industryName === '教育培训'));
+});
+
+test('v0.5 行业模式：类目过滤 + 专项规则', () => {
+  const text = '全网最低价，美白祛斑，包上名校！';
+  const full = industryEngine.findMatches(text);
+  const edu = industryEngine.findMatches(text, { industry: IND_ID });
+  assert.ok(full.some((m) => m.rule.category === 'beauty'), '完整模式应命中化妆品类目');
+  assert.ok(!edu.some((m) => m.rule.category === 'beauty'), '教育模式不应命中化妆品类目');
+  assert.ok(edu.some((m) => m.rule.id === 'ind-edu-001' && m.rule.industryName === '教育培训'));
+  assert.ok(!full.some((m) => m.rule.id === 'ind-edu-001'), '未选行业不应启用行业专项规则');
+  assert.equal(industryEngine.findMatches('包上名校').length, 0);
+  const unknown = industryEngine.findMatches(text, { industry: 'nope' });
+  assert.deepEqual(unknown.map((m) => m.rule.id), full.map((m) => m.rule.id), '未知行业按完整词库处理');
+});
+
+test('v0.5 自定义词库解析：竖线 / CSV / JSON / 错误提示', () => {
+  assert.deepEqual(customParsed.errors, []);
+  assert.equal(customParsed.rules.length, 2);
+  assert.equal(customParsed.rules[0].term, '全网第一');
+  assert.equal(customParsed.rules[0].level, 'high');
+  assert.equal(customParsed.rules[0].category, 'absolute');
+  assert.equal(customParsed.rules[0].rewrite, '深受用户喜爱');
+  assert.equal(customParsed.rules[1].level, 'medium', '中文字段应映射为 medium');
+  assert.equal(customParsed.rules[1].category, 'custom');
+
+  const csv = ADCheckEngine.parseCustomRules('term,level,rewrite,category,advice\n领跑行业,high,行业前列,custom,按实际排名改写\n');
+  assert.equal(csv.rules.length, 1);
+  assert.equal(csv.rules[0].term, '领跑行业');
+  assert.equal(csv.rules[0].advice, '按实际排名改写');
+
+  const json = ADCheckEngine.parseCustomRules(JSON.stringify({ rules: [{ term: '顶级工艺', level: 'medium', rewrite: '成熟工艺', category: 'authority' }] }));
+  assert.equal(json.rules.length, 1);
+  assert.equal(json.rules[0].term, '顶级工艺');
+
+  const dup = ADCheckEngine.parseCustomRules('重复词 | high | 甲\n重复词 | low | 乙');
+  assert.equal(dup.rules.length, 1);
+  assert.ok(dup.errors.some((e) => e.includes('重复')));
+
+  const badLevel = ADCheckEngine.parseCustomRules('某词 | 超高风险 | 改写');
+  assert.equal(badLevel.rules.length, 0);
+  assert.ok(badLevel.errors.some((e) => e.includes('等级')));
+
+  const lookbehind = ADCheckEngine.parseCustomRules(JSON.stringify([{ term: '后顾', level: 'high', pattern: '(?<=a)b' }]));
+  assert.equal(lookbehind.rules.length, 0, '应拒绝 lookbehind 正则');
+  assert.ok(lookbehind.errors.length > 0);
+});
+
+test('v0.5 自定义词库检测、优先与报告元信息', () => {
+  assert.equal(customEngine.customRuleCount, 2);
+  const hits = customEngine.findMatches('我们是全网第一，自家特供');
+  const terms = hits.map((m) => m.rule.term);
+  assert.ok(terms.includes('全网第一'));
+  assert.ok(terms.includes('自家特供'));
+  const customHit = hits.find((m) => m.rule.term === '自家特供');
+  assert.equal(customHit.rule.id, 'custom-002');
+  assert.equal(customHit.rule.custom, true);
+  assert.equal(customEngine.categoryOf(customHit.rule).name, '自定义词库');
+  assert.deepEqual(customEngine.sourcesForRule(customHit.rule), []);
+
+  const eduCustom = customEngine.findMatches('包上名校，自家特供', { industry: IND_ID });
+  assert.ok(eduCustom.some((m) => m.rule.term === '自家特供'), '自定义规则在行业模式下仍应生效');
+  assert.ok(eduCustom.some((m) => m.rule.id === 'ind-edu-001'));
+
+  const md = customEngine.buildMarkdownReport('自家特供', customEngine.findMatches('自家特供'), { industryName: '教育培训', customRuleCount: 2 });
+  assert.ok(md.includes('行业模式：教育培训'));
+  assert.ok(md.includes('自定义词库：2 条'));
+  const txt = customEngine.buildTextReport('自家特供', customEngine.findMatches('自家特供'), [], { industryName: '教育培训', customRuleCount: 2 });
+  assert.ok(txt.includes('行业模式：教育培训'));
+  assert.ok(txt.includes('自定义词库：2 条'));
 });

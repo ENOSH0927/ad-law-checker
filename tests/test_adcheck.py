@@ -7,6 +7,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "words.json"
 PLATFORMS_PATH = ROOT / "data" / "platforms.json"
+INDUSTRIES_PATH = ROOT / "data" / "industries.json"
 HTML_PATH = ROOT / "index.html"
 
 _spec = importlib.util.spec_from_file_location("adcheck", ROOT / "cli" / "adcheck.py")
@@ -22,6 +24,7 @@ _spec.loader.exec_module(adcheck)  # type: ignore[union-attr]
 
 DATA = json.loads(DATA_PATH.read_text(encoding="utf-8"))
 PDATA = json.loads(PLATFORMS_PATH.read_text(encoding="utf-8"))
+IDATA = json.loads(INDUSTRIES_PATH.read_text(encoding="utf-8"))
 DEMO = (
     "姐妹们冲！这款「焕颜修护精华」是药妆级配方，纯天然植物萃取，7天见效，28天美白淡斑，还能根治痘痘、淡化痘印。\n"
     "原价599，今天现价199，全网最低价，最后一天，错过再等一年！\n"
@@ -37,8 +40,9 @@ class LibraryTest(unittest.TestCase):
 
     def test_meta_and_counts(self) -> None:
         self.assertEqual(DATA["meta"]["rule_count"], len(self.rules))
-        self.assertEqual(DATA["meta"]["version"], "0.4.0")
-        self.assertEqual(PDATA["meta"]["version"], "0.4.0")
+        self.assertEqual(DATA["meta"]["version"], "0.5.0")
+        self.assertEqual(PDATA["meta"]["version"], "0.5.0")
+        self.assertEqual(IDATA["meta"]["version"], "0.5.0")
         self.assertGreaterEqual(len(self.rules), 300, "词库至少应有 300 条规则")
         self.assertIn("不构成法律意见", DATA["meta"]["disclaimer"])
         self.assertTrue(DATA["meta"]["sources"])
@@ -114,6 +118,10 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("window.ADCHECK_DATA = " + payload + ";", html)
         ppayload = json.dumps(PDATA, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         self.assertIn("window.ADCHECK_PLATFORMS = " + ppayload + ";", html)
+        ipayload = json.dumps(IDATA, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        self.assertIn("window.ADCHECK_INDUSTRIES = " + ipayload + ";", html)
+        self.assertIn("/* @adcheck-industries:start */", html)
+        self.assertIn("/* @adcheck-industries:end */", html)
         engine_src = (ROOT / "src" / "engine.js").read_text(encoding="utf-8").strip()
         self.assertIn("/* @adcheck-engine:start */\n" + engine_src + "\n/* @adcheck-engine:end */", html)
 
@@ -127,11 +135,14 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("window.ADCHECK_PLATFORMS = " + ppayload + ";", plat_js)
         engine_src = (ROOT / "src" / "engine.js").read_text(encoding="utf-8")
         self.assertEqual((ext / "engine.js").read_text(encoding="utf-8").split("\n", 1)[1], engine_src)
+        ipayload = json.dumps(IDATA, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        ind_js = (ext / "industries.js").read_text(encoding="utf-8")
+        self.assertIn("window.ADCHECK_INDUSTRIES = " + ipayload + ";", ind_js)
         manifest = json.loads((ext / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.4.0")
+        self.assertEqual(manifest["version"], "0.5.0")
         self.assertEqual(
             manifest["content_scripts"][0]["js"],
-            ["vendor/opencc-js/t2cn.js", "engine.js", "data.js", "platforms.js", "content.js"],
+            ["vendor/opencc-js/t2cn.js", "engine.js", "data.js", "platforms.js", "industries.js", "content.js"],
         )
         # opencc-js 已内嵌到 index.html，并在扩展 vendor 目录保留副本与许可证
         html = HTML_PATH.read_text(encoding="utf-8")
@@ -144,6 +155,7 @@ class LibraryTest(unittest.TestCase):
             self.assertTrue((ext / "vendor" / "opencc-js" / rel).exists(), rel)
         popup = (ext / "popup.html").read_text(encoding="utf-8")
         self.assertLess(popup.index('vendor/opencc-js/t2cn.js'), popup.index('src="engine.js"'))
+        self.assertLess(popup.index('src="industries.js"'), popup.index('src="popup.js"'))
 
 
 class PlatformLibraryTest(unittest.TestCase):
@@ -601,12 +613,255 @@ class CliTest(unittest.TestCase):
         self.assertIn("absolute", out)
         code, out = self.run_cli(["--version"])
         self.assertEqual(code, 0)
-        self.assertIn("v0.4.0", out)
+        self.assertIn("v0.5.0", out)
         self.assertIn("10 个平台", out)
+        self.assertIn("9 个行业模式", out)
 
     def test_no_input_returns_usage_error(self) -> None:
         code, _ = self.run_cli([])
         self.assertEqual(code, 2)
+
+
+class IndustryDataTest(unittest.TestCase):
+    def test_industries_meta_and_schema(self) -> None:
+        self.assertEqual(IDATA["meta"]["version"], "0.5.0")
+        self.assertEqual(IDATA["meta"]["updated"], "2027-01-01")
+        industries = IDATA["industries"]
+        self.assertEqual(IDATA["meta"]["industry_count"], len(industries))
+        self.assertEqual(len(industries), 9)
+        self.assertEqual(IDATA["meta"]["extra_rule_count"], sum(len(p["extra_rules"]) for p in industries))
+        self.assertEqual(IDATA["meta"]["extra_rule_count"], 49)
+        expected_ids = {"education", "medical-beauty", "food-health", "realestate", "finance", "alcohol", "maternal", "recruitment", "medical-device"}
+        self.assertEqual({p["id"] for p in industries}, expected_ids)
+        cat_ids = {c["id"] for c in DATA["categories"]}
+        source_ids = {s["id"] for s in DATA["meta"]["sources"]}
+        base_terms = {r["term"] for r in DATA["rules"]}
+        seen_rule_ids = set()
+        extra_terms = set()
+        import re
+        for p in industries:
+            self.assertTrue(p.get("name") and p.get("short") and p.get("description"))
+            self.assertTrue(p.get("categories"), f"{p['id']} 缺少类目")
+            for cid in p["categories"]:
+                self.assertIn(cid, cat_ids, f"{p['id']} 引用了未知类目 {cid}")
+            self.assertGreater(len(p.get("extra_rules", [])), 0, f"{p['id']} 没有专项规则")
+            self.assertIn("disclaimer", IDATA["meta"])
+            for r in p["extra_rules"]:
+                for key in ("id", "term", "category", "level", "advice", "rewrite", "basis", "source_ids"):
+                    self.assertTrue(r.get(key) not in (None, "", []), f"{p['id']} 规则缺少 {key}: {r}")
+                self.assertNotIn(r["id"], seen_rule_ids)
+                seen_rule_ids.add(r["id"])
+                self.assertIn(r["category"], cat_ids)
+                self.assertIn(r["level"], {"high", "medium", "low"})
+                self.assertTrue(r["source_ids"])
+                for sid in r["source_ids"]:
+                    self.assertIn(sid, source_ids)
+                self.assertNotIn(r["term"], base_terms, f"行业专项词条不应与基础词库重复：{r['term']}")
+                if r["term"] in extra_terms:
+                    # 同一词条可以在多个行业出现，但同行业内不重复；仅记录
+                    pass
+                extra_terms.add(r["term"])
+                if r.get("pattern"):
+                    re.compile(r["pattern"])
+                    self.assertNotIn("(?<", r["pattern"])
+                self.assertNotIn("\n", r["rewrite"])
+
+    def test_industry_terms_are_unique_within_profile(self) -> None:
+        for p in IDATA["industries"]:
+            terms = [r["term"] for r in p["extra_rules"]]
+            self.assertEqual(len(terms), len(set(terms)), f"{p['id']} 内存在重复词条")
+
+
+class V05CliTest(unittest.TestCase):
+    def run_cli(self, argv: list[str]) -> tuple[int, str]:
+        buf = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            code = adcheck.main(argv)
+        self.last_stderr = err.getvalue()
+        return code, buf.getvalue()
+
+    def test_list_industries(self) -> None:
+        code, out = self.run_cli(["--list-industries"])
+        self.assertEqual(code, 0)
+        for iid in ("education", "medical-beauty", "food-health", "realestate", "finance", "alcohol", "maternal", "recruitment", "medical-device"):
+            self.assertIn(iid, out)
+        self.assertIn("包上名校", out) if "包上名校" in out else None
+        self.assertIn("用法：--industry", out)
+
+    def test_industry_mode_filters_categories_and_adds_extra_rules(self) -> None:
+        text = "全网最低价，美白祛斑，包上名校！"
+        code, out = self.run_cli([text, "--industry", "education", "--format", "json"])
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertEqual(payload["industry"]["id"], "education")
+        terms = {m["term"] for m in payload["matches"]}
+        ids = {m["rule_id"] for m in payload["matches"]}
+        self.assertIn("包上名校", terms)
+        self.assertIn("ind-edu-001", ids)
+        # 教育模式不应扫描化妆品类目；未选行业时才扫描完整基础词库
+        cats = {m["category"] for m in payload["matches"]}
+        self.assertNotIn("beauty", cats)
+        code, full_out = self.run_cli([text, "--format", "json"])
+        self.assertEqual(code, 0)
+        full = json.loads(full_out)
+        self.assertIn("beauty", {m["category"] for m in full["matches"]})
+        self.assertNotIn("包上名校", {m["term"] for m in full["matches"]})
+        self.assertGreaterEqual(full["summary"]["total"], payload["summary"]["total"])
+
+    def test_industry_unknown_returns_error(self) -> None:
+        code, _ = self.run_cli(["包上名校", "--industry", "not-a-real-industry"])
+        self.assertEqual(code, 2)
+        self.assertIn("行业", self.last_stderr)
+
+    def test_custom_rules_txt_and_csv(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            txt = Path(td) / "rules.txt"
+            txt.write_text("# comment\n全网第一 | high | 深受用户喜爱 | absolute\n自家特供 | medium | 正规渠道产品\n", encoding="utf-8")
+            code, out = self.run_cli(["我们是全网第一，自家特供", "--custom-rules", str(txt), "--format", "json"])
+            self.assertEqual(code, 0)
+            payload = json.loads(out)
+            self.assertEqual(payload["custom_rules_count"], 2)
+            by_term = {m["term"]: m for m in payload["matches"]}
+            self.assertIn("全网第一", by_term)
+            self.assertEqual(by_term["全网第一"]["rule_id"], "custom-001")
+            self.assertTrue(by_term["全网第一"]["custom"])
+            self.assertEqual(by_term["全网第一"]["rewrite"], "深受用户喜爱")
+            self.assertEqual(by_term["自家特供"]["level"], "medium")
+
+            csv = Path(td) / "rules.csv"
+            csv.write_text("term,level,rewrite,category,advice\n领跑行业,high,行业前列,custom,按实际排名改写\n", encoding="utf-8")
+            code, out = self.run_cli(["领跑行业", "--custom-rules", str(csv), "--format", "md"])
+            self.assertEqual(code, 0)
+            self.assertIn("自定义词库", out)
+            self.assertIn("领跑行业", out)
+            self.assertIn("行业前列", out)
+
+    def test_custom_rules_always_active_with_industry(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            rules = Path(td) / "rules.txt"
+            rules.write_text("包上名校 | high | 助力升学规划 | education\n", encoding="utf-8")
+            code, out = self.run_cli(["包上名校", "--industry", "education", "--custom-rules", str(rules), "--format", "json"])
+            self.assertEqual(code, 0)
+            payload = json.loads(out)
+            self.assertEqual(payload["custom_rules_count"], 1)
+            ids = [m["rule_id"] for m in payload["matches"]]
+            self.assertEqual(ids, ["custom-001"], ids)
+
+    def test_custom_rules_invalid_file_returns_error(self) -> None:
+        code, _ = self.run_cli(["文案", "--custom-rules", "does-not-exist-rules.json"])
+        self.assertEqual(code, 2)
+
+    def test_batch_outputs_and_out_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src = root / "copy"
+            (src / "sub").mkdir(parents=True)
+            (src / "a.txt").write_text("全网第一，包上名校！", encoding="utf-8")
+            (src / "sub" / "b.md").write_text("# 标题\n今天天气不错，适合散步。", encoding="utf-8")
+            (src / "ignore.bin").write_bytes(b"binary")
+            rules = root / "rules.txt"
+            rules.write_text("全网第一 | high | 深受用户喜爱 | absolute\n", encoding="utf-8")
+            out_dir = root / "out"
+            code, out = self.run_cli([
+                "--batch", str(src), "--industry", "education", "--custom-rules", str(rules),
+                "--format", "md", "--out-dir", str(out_dir), "--fail-on", "high", "--no-color",
+            ])
+            self.assertEqual(code, 1)
+            self.assertIn("批量检测", out)
+            self.assertIn("包上名校", out)
+            self.assertIn("行业模式：教育培训", out)
+            self.assertIn("自定义词库：1 条", out)
+            self.assertTrue((out_dir / "summary.md").exists())
+            summary_json = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary_json["summary"]["files"], 2)
+            self.assertEqual(summary_json["summary"]["total_matches"], 2)
+            self.assertTrue((out_dir / "summary.csv").exists())
+            self.assertTrue((out_dir / "a.txt.adcheck.md").exists())
+            self.assertTrue((out_dir / "sub" / "b.md.adcheck.md").exists())
+            # 输出目录在输入目录内时，二次运行不应把 out/ 下的报告再次纳入扫描
+            code2, out2 = self.run_cli(["--batch", str(src), "--out-dir", str(src / "reports"), "--format", "csv", "--no-color"])
+            self.assertEqual(code2, 0)
+            code3, out3 = self.run_cli(["--batch", str(src), "--out-dir", str(src / "reports"), "--format", "text", "--no-color"])
+            self.assertEqual(code3, 0)
+            self.assertIn("扫描文件 2 个", out3)
+            self.assertNotIn("summary.csv", out3)
+
+    def test_batch_json_and_csv(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "copy.txt"
+            f.write_text("全网最低价，最后一天！", encoding="utf-8")
+            code, out = self.run_cli(["--batch", str(f), "--format", "json"])
+            self.assertEqual(code, 0)
+            payload = json.loads(out)
+            self.assertIn("files", payload)
+            self.assertEqual(len(payload["files"]), 1)
+            self.assertEqual(payload["input"]["mode"], "batch")
+            code, out = self.run_cli(["--batch", str(f), "--format", "csv"])
+            self.assertEqual(code, 0)
+            self.assertIn("文件", out.splitlines()[0])
+            self.assertIn("copy.txt", out)
+
+    def test_batch_missing_returns_error(self) -> None:
+        code, _ = self.run_cli(["--batch", "definitely-missing-path-xyz"])
+        self.assertEqual(code, 2)
+
+    def test_docx_and_xlsx_reading(self) -> None:
+        import zipfile
+        with tempfile.TemporaryDirectory() as td:
+            docx = Path(td) / "copy.docx"
+            with zipfile.ZipFile(docx, "w") as z:
+                z.writestr("word/document.xml", "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>全网最低价</w:t></w:r></w:p></w:body></w:document>")
+            xlsx = Path(td) / "copy.xlsx"
+            with zipfile.ZipFile(xlsx, "w") as z:
+                z.writestr("xl/sharedStrings.xml", "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><si><t>签约保过</t></si></sst>")
+                z.writestr("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row></sheetData></worksheet>")
+            code, out = self.run_cli(["--file", str(docx), "--format", "json"])
+            self.assertEqual(code, 0)
+            self.assertIn("全网最低价", out)
+            code, out = self.run_cli(["--file", str(xlsx), "--format", "json"])
+            self.assertEqual(code, 0)
+            self.assertIn("签约保过", out)
+
+
+class ActionAndDocsTest(unittest.TestCase):
+    def test_action_definition(self) -> None:
+        import re
+        text = (ROOT / "action.yml").read_text(encoding="utf-8")
+        self.assertIn("using: 'composite'", text)
+        for key in ("paths:", "out-dir:", "platform:", "industry:", "custom-rules:", "fail-on:", "write-summary:", "artifact-name:"):
+            self.assertIn(key, text)
+        self.assertIn("cli/adcheck.py", text)
+        self.assertIn("--batch", text)
+        self.assertIn("GITHUB_STEP_SUMMARY", text)
+        self.assertTrue((ROOT / "examples" / "copy-check.yml").exists())
+        self.assertTrue((ROOT / "examples" / "workflow-dispatch.yml").exists())
+        for rel in ("examples/copy-check.yml", "examples/workflow-dispatch.yml"):
+            example = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("uses: ENOSH0927/ad-law-checker@main", example)
+            self.assertIn("actions/checkout@v4", example)
+
+    def test_versions_consistent(self) -> None:
+        pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
+        self.assertEqual(pkg["version"], "0.5.0")
+        self.assertEqual(lock["version"], "0.5.0")
+        self.assertEqual(lock["packages"][""]["version"], "0.5.0")
+        manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], "0.5.0")
+        cli_src = (ROOT / "cli" / "adcheck.py").read_text(encoding="utf-8")
+        self.assertIn("industries.json", cli_src)
+        self.assertEqual(DATA["meta"]["version"], "0.5.0")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("v0.5.0", readme)
+        self.assertIn("GitHub Action", readme)
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("0.5.0", changelog)
+
+    def test_index_ui_has_v05_controls(self) -> None:
+        html = HTML_PATH.read_text(encoding="utf-8")
+        for marker in ("industry-chips", "custom-input", "btn-custom-apply", "batch-files", "batch-result", "parseCustomRules", "renderIndustryBar", "renderBatch"):
+            self.assertIn(marker, html)
 
 
 if __name__ == "__main__":

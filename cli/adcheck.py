@@ -369,15 +369,72 @@ class Engine:
         }
 
 
+def _decode_text(raw: bytes) -> str:
+    """把字节解码为文本：UTF-16（带 BOM）→ UTF-8（含 BOM）→ GB18030，均失败时用替换符兜底。
+
+    Windows 管道里中文的编码取决于调用方（cmd 透传文件原始字节、PowerShell 7 默认 UTF-8、
+    PowerShell 5.1 取决于 $OutputEncoding），不能依赖随控制台代码页变化的 sys.stdin 默认编码。
+    """
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
+    for encoding in ("utf-8-sig", "gb18030"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def _read_stdin_text() -> str:
+    """按原始字节读取标准输入并自行解码；测试替身等没有 .buffer 的文本流退回 sys.stdin.read()。"""
+    stream = sys.stdin
+    try:
+        buf = getattr(stream, "buffer", None)
+        if buf is not None:
+            return _decode_text(buf.read())
+        return stream.read() if stream is not None else ""
+    except (OSError, ValueError):
+        return ""
+
+
+def _warn_if_ascii_mangled(text: str) -> str:
+    """PowerShell 5.1 默认管道编码为 ASCII，中文在进入本进程前就被替换成 '?'，无法还原，只能提示改用 --file 或先设 $OutputEncoding。"""
+    if "??" in text and not any("\u4e00" <= ch <= "\u9fff" for ch in text):
+        print(
+            "⚠ 输入不含中文却含连续 '?'：可能是 Windows PowerShell 5.1 默认管道编码（ASCII）在传入前把中文替换成了 '?'。"
+            "请改用 python cli/adcheck.py --file 文案.txt，或先执行 $OutputEncoding = [System.Text.UTF8Encoding]::new() 再管道输入。",
+            file=sys.stderr,
+        )
+    return text
+
+
+class InputFileError(Exception):
+    """输入文件不存在或无法读取（main 捕获后输出提示并以退出码 2 结束）。"""
+
+
+def _read_input_file(path_str: str) -> str:
+    path = Path(path_str)
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        raise InputFileError(f"找不到输入文件：{path}") from None
+    except OSError as exc:  # 目录、无权限等（Windows 对目录抛 PermissionError）
+        raise InputFileError(f"无法读取输入文件：{path}（{exc.strerror or exc}）") from None
+    return _decode_text(raw)
+
+
 def read_text(args: argparse.Namespace) -> str:
     if args.text is not None and args.text != "":
         return args.text
     if args.file:
         if args.file == "-":
-            return sys.stdin.read()
-        return Path(args.file).read_text(encoding="utf-8-sig")
-    if not sys.stdin.isatty():
-        return sys.stdin.read()
+            return _warn_if_ascii_mangled(_read_stdin_text())
+        return _read_input_file(args.file)
+    if sys.stdin is None or not sys.stdin.isatty():
+        return _warn_if_ascii_mangled(_read_stdin_text())
     return ""
 
 
@@ -877,7 +934,11 @@ def main(argv: list[str] | None = None) -> int:
         if platform_ids is not None:
             platforms_checked = [engine.platforms[pid] for pid in platform_ids]
 
-    text = read_text(args)
+    try:
+        text = read_text(args)
+    except InputFileError as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return 2
     if not text:
         parser.print_help()
         return 2

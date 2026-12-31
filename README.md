@@ -81,7 +81,9 @@ python cli/adcheck.py "這款藥妝級配方，7天見效，全網最低價，�
 
 # 从文件或标准输入读取
 python cli/adcheck.py --file 文案.txt
-type 文案.txt | python cli/adcheck.py          # PowerShell 可用 Get-Content 文案.txt | python cli/adcheck.py
+type 文案.txt | python cli/adcheck.py          # cmd 管道，UTF-8 / GBK 文件均可
+# PowerShell 推荐直接 python cli/adcheck.py --file 文案.txt；要用管道先执行
+# $OutputEncoding = [System.Text.UTF8Encoding]::new()（PowerShell 5.1 默认管道编码是 ASCII，中文会在传入前变成 ?）
 
 # 附自动改写稿（机器建议，需人工复核）
 python cli/adcheck.py --file 文案.txt --rewrite
@@ -127,7 +129,68 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 | `--data PATH` | 使用自定义广告法词库文件 |
 | `--list-categories` / `--version` | 列出类目 / 显示版本 |
 
-退出码：`0` 正常，`1` 触发 `--fail-on`，`2` 参数或输入错误，`3` 词库读取失败。
+退出码：`0` 正常，`1` 触发 `--fail-on`，`2` 参数或输入错误（含 `--file` 不存在或不可读），`3` 词库读取失败。
+
+## 输入编码、文件读取与 CI（2026-12-31 变更）
+
+> 本节对应的改动尚未发版（版本号仍为 v0.4.0，未改动词库与网页版/扩展）。逐项明细见 [docs/change-notes-2026-12-31.md](docs/change-notes-2026-12-31.md)。
+
+### 变更摘要
+
+- **输入按字节解码**：管道 stdin 与 `--file` 不再依赖 `sys.stdin` 的默认编码（中文 Windows 为 cp936），改为读取原始字节后按 UTF-16（带 BOM）→ UTF-8（含 BOM）→ GB18030 顺序解码；`cmd` 管道与 `--file` 读 UTF-8 / GBK / UTF-16 文本均可正常检测。
+- **`--file` 错误明确化**：路径不存在、传入目录或无权限时，stderr 输出 `✗ 找不到输入文件：<路径>` 或 `✗ 无法读取输入文件：<路径>（<原因>）`，退出码 `2`，不再抛出 traceback。
+- **PowerShell 5.1 管道提示**：Windows PowerShell 5.1 默认会在管道中把中文替换成 `?`（见下文「原因」），Python 进程无法还原；检测到疑似被替换的输入时向 stderr 给出操作提示，不再静默漏检。
+- **CI 矩阵**：`ubuntu-latest` / `windows-latest` × Python `3.9` / `3.12` / `3.13`；浏览器冒烟测试仅在 `ubuntu-latest` 运行；新增 `workflow_dispatch` 便于手动触发。
+- **测试**：Python 单元测试 49 → 59 条（stdin / 文件编码 8 条 + `--file` 错误 2 条）。
+
+### 原因
+
+- Python 在 Windows 管道下的 `sys.stdin` 按控制台代码页（中文系统为 cp936/GBK）解码，遇到 UTF-8 字节会乱码并静默漏检；`--file` 固定按 `utf-8-sig` 读取，GBK（记事本 ANSI）或 UTF-16（记事本 Unicode）文件直接报 `UnicodeDecodeError` 并以 traceback 退出。
+- `--file` 读取失败未被捕获，抛出 traceback 且退出码为 1，与「1 仅表示触发 `--fail-on`、2 表示参数或输入错误」的约定冲突。
+- CI 只在 `ubuntu-latest` + Python 3.12 运行，与 README 声明支持的 Python 3.9+ 及主要使用场景 Windows 不一致。
+- **PowerShell 5.1 的管道限制**：Windows PowerShell 5.1（`powershell.exe`，区别于 PowerShell 7 的 `pwsh`）的 `$OutputEncoding` 默认为 ASCII（本机实测 `us-ascii`；PowerShell 7 默认 UTF-8）。执行 `'文案' | python cli/adcheck.py` 时，PowerShell 先按 ASCII 把字符串编码为字节再写入 Python 的 stdin，所有中文与全角字符在进入 Python 之前就变成 `?`（例如 `??????7???`），信息已丢失、无法还原，表现为退出码 0 但「未发现命中词条」。触发条件仅限 PowerShell 5.1 中经管道传入含非 ASCII 字符的文案（包括 `Get-Content 文案.txt | python ...`）；命令行参数 `python cli/adcheck.py "文案"`、`--file`、PowerShell 7、`cmd` 的 `type` 管道与 Linux/macOS 不受影响。
+
+### 使用影响
+
+| 场景 | 改动前 | 改动后 | 建议 |
+| --- | --- | --- | --- |
+| `cmd`：`type utf8.txt \| python cli/adcheck.py` | 乱码、0 命中 | 正常命中 | — |
+| `cmd`：`type ansi.txt \| python cli/adcheck.py`（GBK 文件） | 碰巧可用 | 仍正常 | — |
+| PowerShell 5.1：`Get-Content 文案.txt \| python cli/adcheck.py`（未设置 `$OutputEncoding`） | 静默漏检 | 仍无法还原，但 stderr 出现含 `--file` 与 `$OutputEncoding` 的提示 | 改用 `--file 文案.txt`，或先执行 `$OutputEncoding = [System.Text.UTF8Encoding]::new()` |
+| PowerShell 5.1 / 7：设置 `$OutputEncoding` 后管道 | 乱码（5.1） | 正常命中 | — |
+| `--file` 读取 GBK / UTF-16 文件 | `UnicodeDecodeError` | 正常命中 | — |
+| `--file` 路径不存在 / 传入目录 / 无权限 | traceback，退出码 1 | 一行 `✗ …` 到 stderr，退出码 2，stdout 为空 | 按提示检查路径 |
+| Linux / macOS 管道与 `--file` UTF-8 | 正常 | 不变 | — |
+| `sys.stdin` 不可用（如 `pythonw`） | `AttributeError` | 视为无输入，打印用法并返回 2 | — |
+
+### 验证要点
+
+自动化（本地，任一平台）：
+
+| 步骤 | 预期结果 |
+| --- | --- |
+| `python -m unittest discover -s tests -v` | `Ran 59 tests` … `OK` |
+| `python tools/build.py --check` | 校验通过，生成文件已同步 |
+| `node --test tests/engine.test.mjs` | 26 条全部通过 |
+| `node tools/gen_t2s.mjs --check` | `data/t2s.json` 已同步 |
+
+手工场景（示例文案「这款面霜全网最好用，7天见效」，配合 `--no-platform` 只验证广告法词库，应命中「最好」与「7天见效」共 2 处高风险）：
+
+| 验证场景 | 验证步骤 | 预期结果 |
+| --- | --- | --- |
+| cmd 管道 UTF-8 文件 | 把示例文案以 UTF-8 保存为 `文案.txt`，执行 `type 文案.txt \| python cli\adcheck.py --no-color --no-platform` | 输出 `共 2 处 · 高风险 2`，命中「最好」与「7天见效」，无乱码 |
+| cmd 管道 GBK 文件 | 同一文案以 ANSI/GBK 保存，执行上一条命令 | 结果同上 |
+| `--file` 多编码 | `python cli\adcheck.py --file 文案.txt --no-color --no-platform`（UTF-8 / GBK / UTF-16 各一份） | 三种编码结果均为 `共 2 处 · 高风险 2`，无 `UnicodeDecodeError` |
+| `--file -` | `type 文案.txt \| python cli\adcheck.py --file - --no-color --no-platform` | 结果与 `--file 文案.txt` 一致 |
+| PowerShell 5.1 推荐用法 | `python cli\adcheck.py --file 文案.txt --no-color --no-platform` | `共 2 处 · 高风险 2`，无乱码 |
+| PowerShell 5.1 正确管道 | 先执行 `$OutputEncoding = [System.Text.UTF8Encoding]::new()`，再 `'这款面霜全网最好用，7天见效' \| python cli\adcheck.py --format json --no-platform` | JSON 的 `matches` 含 `abs-001`（最好）与 `claim-052`（7天见效） |
+| PowerShell 5.1 默认管道 | 不设置 `$OutputEncoding`，直接 `'这款面霜全网最好用，7天见效' \| python cli\adcheck.py --no-color --no-platform` | 输入已被替换成 `?`，仍无命中，但 stderr 出现含 `--file` 与 `$OutputEncoding` 的提示 |
+| `--file` 路径不存在 | `python cli\adcheck.py --file 不存在的文案.txt` | 退出码 2；stderr `✗ 找不到输入文件：不存在的文案.txt`；无 traceback |
+| `--file` 传入目录 | `python cli\adcheck.py --file .` | 退出码 2；stderr `✗ 无法读取输入文件：.（<系统原因>）`；无 traceback |
+| 退出码回归 | `python cli\adcheck.py "这款面霜全网最好用，7天见效" --no-color --no-platform --fail-on high`；再对无命中文案执行一次 | 前者退出码 1，后者 0 |
+
+> 查看退出码：PowerShell 用 `$LASTEXITCODE`，cmd 用 `echo %errorlevel%`，bash 用 `echo $?`。  
+> CI：`push` / `pull_request` 会触发 6 个 job（Ubuntu × 3.9/3.12/3.13 运行浏览器冒烟测试；Windows × 3.9/3.12/3.13 跳过浏览器步骤）；也可在 Actions 页用 `Run workflow`（`workflow_dispatch`）手动触发。本次提交信息含 `[skip ci]`，推送时不自动运行 CI。
 
 ## 繁简与全角归一化（v0.4.0）
 
@@ -250,7 +313,7 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 python tools/build.py                        # 校验词库并同步 index.html 与 extension/（含内嵌 opencc-js、vendor 副本与许可证）
 python tools/build.py --check                # 只校验 + 检查同步（CI 用）
 node tools/gen_t2s.mjs --check               # 检查 data/t2s.json 与 opencc-js 生成结果是否同步（CI 用）
-python -m unittest discover -s tests -v      # 运行 49 个 Python 单元测试
+python -m unittest discover -s tests -v      # 运行 59 个 Python 单元测试
 node --test tests/engine.test.mjs            # 运行 26 个 Node 引擎测试
 npm ci && npm run test:browser               # 浏览器冒烟测试（Playwright 仅开发依赖，需先 npx playwright install chromium 或本机 Edge/Chrome）
 ```

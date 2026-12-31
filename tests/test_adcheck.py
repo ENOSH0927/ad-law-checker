@@ -7,9 +7,11 @@ import contextlib
 import importlib.util
 import io
 import json
+import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "words.json"
@@ -607,6 +609,126 @@ class CliTest(unittest.TestCase):
     def test_no_input_returns_usage_error(self) -> None:
         code, _ = self.run_cli([])
         self.assertEqual(code, 2)
+
+
+class StdinEncodingTest(unittest.TestCase):
+    """Windows stdin / 文件编码回归（P0 第 1 条）：不依赖 sys.stdin 的默认 locale 编码。"""
+
+    def run_cli(
+        self,
+        argv: list[str],
+        stdin: object | None = None,
+        stderr: io.StringIO | None = None,
+    ) -> tuple[int, str]:
+        buf = io.StringIO()
+        err = stderr if stderr is not None else io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            if stdin is not None:
+                with mock.patch.object(adcheck.sys, "stdin", stdin):
+                    code = adcheck.main(argv)
+            else:
+                code = adcheck.main(argv)
+        return code, buf.getvalue()
+
+    def test_stdin_utf8_bytes_under_cp936_locale(self) -> None:
+        # 模拟中文 Windows：sys.stdin 默认按 cp936 解码，但管道里实际是 UTF-8 字节（cmd type / PowerShell 7）
+        raw = "这款面霜全网最好用，7天见效".encode("utf-8")
+        stdin = io.TextIOWrapper(io.BytesIO(raw), encoding="cp936")
+        code, out = self.run_cli(["--format", "json", "--no-platform"], stdin=stdin)
+        self.assertEqual(code, 0)
+        rule_ids = {m["rule_id"] for m in json.loads(out)["matches"]}
+        self.assertIn("abs-001", rule_ids)  # 最好
+        self.assertIn("claim-052", rule_ids)  # 7天见效（正则规则）
+
+    def test_file_dash_reads_stdin_bytes(self) -> None:
+        stdin = io.TextIOWrapper(io.BytesIO("全网最低价".encode("utf-8")), encoding="cp936")
+        code, out = self.run_cli(["--file", "-", "--no-color", "--no-platform"], stdin=stdin)
+        self.assertEqual(code, 0)
+        self.assertIn("全网最低价", out)
+        self.assertIn("共 1 处", out)
+
+    def test_stdin_gbk_bytes_fallback(self) -> None:
+        # cmd 管道 GBK 文件（Windows 记事本 ANSI）：UTF-8 解码失败后回退 GB18030
+        stdin = io.TextIOWrapper(io.BytesIO("全网最低价".encode("gb18030")), encoding="utf-8")
+        code, out = self.run_cli(["--no-color", "--no-platform"], stdin=stdin)
+        self.assertEqual(code, 0)
+        self.assertIn("全网最低价", out)
+
+    def test_stdin_utf8_bom_is_stripped(self) -> None:
+        raw = b"\xef\xbb\xbf" + "全网最低价".encode("utf-8")
+        stdin = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8")
+        code, out = self.run_cli(["--no-color", "--no-platform"], stdin=stdin)
+        self.assertEqual(code, 0)
+        self.assertNotIn("\ufeff", out)
+        self.assertIn("全网最低价", out)
+
+    def test_stdin_text_stream_without_buffer(self) -> None:
+        # 兼容测试替身等只有 read()、没有 .buffer 的文本流
+        code, out = self.run_cli(["--no-color", "--no-platform"], stdin=io.StringIO("全网最低价"))
+        self.assertEqual(code, 0)
+        self.assertIn("全网最低价", out)
+
+    def test_stdin_none_behaves_like_no_input(self) -> None:
+        # 无标准输入的运行环境（如 pythonw / 部分 CI 服务）不应抛 AttributeError
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            with mock.patch.object(adcheck.sys, "stdin", None):
+                code = adcheck.main(["--no-color"])
+        self.assertEqual(code, 2)
+        self.assertIn("usage", buf.getvalue().lower())
+
+    def test_powershell_ascii_mangled_stdin_warns(self) -> None:
+        # PowerShell 5.1 默认管道编码是 ASCII，中文在进入 Python 前已变成 '?'，只能给出可操作提示
+        stdin = io.TextIOWrapper(io.BytesIO(b"??????7???"), encoding="ascii")
+        err = io.StringIO()
+        code, out = self.run_cli(["--no-color", "--no-platform"], stdin=stdin, stderr=err)
+        self.assertEqual(code, 0)
+        self.assertIn("未发现", out)
+        self.assertIn("$OutputEncoding", err.getvalue())
+        self.assertIn("--file", err.getvalue())
+
+    def test_file_gbk_utf16_utf8_encodings(self) -> None:
+        text = "这款面霜全网最好用，7天见效"
+        cases = (
+            ("gbk.txt", text.encode("gb18030")),
+            ("utf16.txt", text.encode("utf-16")),
+            ("utf8.txt", text.encode("utf-8-sig")),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, data in cases:
+                path = Path(tmp) / name
+                path.write_bytes(data)
+                code, out = self.run_cli(["--file", str(path), "--no-color", "--no-platform"])
+                self.assertEqual(code, 0, name)
+                self.assertIn("最好", out, name)
+                self.assertIn("7天见效", out, name)
+
+
+class InputFileErrorTest(unittest.TestCase):
+    """--file 路径不存在 / 不可读：退出码 2 + 明确 stderr 提示，不抛 traceback。"""
+
+    def run_cli(self, argv: list[str]) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = adcheck.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_missing_file_reports_clear_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "不存在的文案.txt"
+            code, out, err = self.run_cli(["--file", str(missing), "--no-color"])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn(f"✗ 找不到输入文件：{missing}", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_directory_as_file_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, err = self.run_cli(["--file", tmp, "--no-color"])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn(f"✗ 无法读取输入文件：{tmp}", err)
+        self.assertNotIn("Traceback", err)
 
 
 if __name__ == "__main__":

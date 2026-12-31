@@ -191,7 +191,7 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 | 退出码回归 | `python cli\adcheck.py "这款面霜全网最好用，7天见效" --no-color --no-platform --fail-on high`；再对无命中文案执行一次 | 前者退出码 1，后者 0 |
 
 > 查看退出码：PowerShell 用 `$LASTEXITCODE`，cmd 用 `echo %errorlevel%`，bash 用 `echo $?`。  
-> CI：`push` / `pull_request` 会触发 6 个 job（Ubuntu × 3.9/3.12/3.13 运行浏览器冒烟测试；Windows × 3.9/3.12/3.13 跳过浏览器步骤）；也可在 Actions 页用 `Run workflow`（`workflow_dispatch`）手动触发。本次提交信息含 `[skip ci]`，推送时不自动运行 CI。
+> CI：`push` / `pull_request` 会触发 6 个 job（Ubuntu × 3.9/3.12/3.13 运行浏览器冒烟测试；Windows × 3.9/3.12/3.13 跳过浏览器步骤）；也可在 Actions 页用 `Run workflow`（`workflow_dispatch`）手动触发。其中 Python 3.9 的 Ubuntu 任务使用 `ubuntu-24.04`：`ubuntu-latest` 已指向 Ubuntu 26.04，`actions/python-versions` 没有该镜像的 3.9 构建（实测 `setup-python` 报 `version '3.9' ... not found for Ubuntu 26.04`）。提交信息含 `[skip ci]` 时不自动运行 CI。
 
 ## 诊断与质量保障：`--explain` 与误报评测集（2026-12-31 新增）
 

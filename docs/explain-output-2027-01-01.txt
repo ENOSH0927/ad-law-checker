@@ -1,0 +1,218 @@
+$ python cli/adcheck.py 最高人民法院发布指导意见，全网最低价 --explain --no-platform --no-color
+[exit code] 0
+广告法违禁词检测器 v0.4.0 · opencc-js 繁简单字表 + 全角转半角 · 本地运行，文案不上传
+
+── 广告法标注预览 ────────────────────────────────────────────
+最高人民法院发布指导意见，⟦全网最低价⟧
+
+── 广告法命中明细 ────────────────────────────────────────────
+共 1 处 · 高风险 1 / 中风险 0 / 提示 0 · 涉及 1 个词条、1 个类目
+
+[高风险] 全网最低价  ·  绝对化用语  ×1
+       建议替换：优惠价
+       改写建议：改为具体活动价、适用范围与期限；无法证明全网最低则删除。
+       法律依据：《广告法》第九条第（三）项；《广告绝对化用语执法指南》（2023年）
+       依据来源：广告法、绝对化用语执法指南、广告引证内容执法指南
+
+────────────────────────────────────────────────────────
+本工具仅作广告文案自查参考，不构成法律意见，也不能替代市场监管部门的认定或执业律师的意见。词库为开源社区整理，可能存在遗漏、滞后或误报；是否违法需结合商品或服务类别、资质、证据与具体语境判断。
+
+── 解释（--explain · 诊断视图，不构成法律结论） ──────────
+候选 4 · 保留 1 · 语境豁免 1 · 重叠消解 2 · 过滤跳过：等级 0 / 类目 0 / 平台 0
+保留：
+  [national] abs-154 全网最低价  @13-18「全网最低价」
+被排除 / 消解：
+  [national] abs-173 最高  @0-2「最高」  语境豁免 /最高(?:人民法院|人民检察院|人民法|人民检|法|检|学历|气温|温度|水位|水位线|海拔|风速|流速|限价|限购|限贷)/  上下文：「最高人民法院发布指导意见，全」
+  [national] abs-155 全网最低  @13-17「全网最低」  被 abs-154 重叠消解
+  [national] abs-009 最低价  @15-18「最低价」  被 abs-154 重叠消解
+
+$ python cli/adcheck.py 这款医用灭菌级口罩，采用环氧乙烷灭菌，独立包装。 --explain --no-platform --no-color
+[exit code] 0
+广告法违禁词检测器 v0.4.0 · opencc-js 繁简单字表 + 全角转半角 · 本地运行，文案不上传
+
+── 广告法标注预览 ────────────────────────────────────────────
+这款医用灭菌级口罩，采用环氧乙烷灭菌，独立包装。
+
+【广告法】✓ 未发现命中词条。
+提示：未命中不代表一定合规，请结合商品类别、资质与语境自查。
+
+────────────────────────────────────────────────────────
+本工具仅作广告文案自查参考，不构成法律意见，也不能替代市场监管部门的认定或执业律师的意见。词库为开源社区整理，可能存在遗漏、滞后或误报；是否违法需结合商品或服务类别、资质、证据与具体语境判断。
+
+── 解释（--explain · 诊断视图，不构成法律结论） ──────────
+候选 2 · 保留 0 · 语境豁免 2 · 重叠消解 0 · 过滤跳过：等级 0 / 类目 0 / 平台 0
+被排除 / 消解：
+  [national] med-053 灭菌  @4-6「灭菌」  语境豁免 /灭菌(?:级|工艺|过程|处理|方法|技术|设备|柜|锅|口罩|敷料|纱布)|(?:环氧乙烷|高温|湿热|辐照|压力蒸汽|紫外线|蒸汽)灭菌/  上下文：「这款医用灭菌级口罩，采用环氧乙烷灭菌」
+  [national] med-053 灭菌  @16-18「灭菌」  语境豁免 /灭菌(?:级|工艺|过程|处理|方法|技术|设备|柜|锅|口罩|敷料|纱布)|(?:环氧乙烷|高温|湿热|辐照|压力蒸汽|紫外线|蒸汽)灭菌/  上下文：「级口罩，采用环氧乙烷灭菌，独立包装。」
+
+$ python cli/adcheck.py 姐妹们看我主页，加我微信领福利 --explain --format json --platform xiaohongshu
+[exit code] 0
+{
+  "tool": {
+    "name": "广告法违禁词检测器",
+    "version": "0.4.0",
+    "repo": "https://github.com/ENOSH0927/ad-law-checker"
+  },
+  "input": {
+    "chars": 15
+  },
+  "normalization": {
+    "enabled": true,
+    "method": "opencc-js 繁简单字表 + 全角转半角"
+  },
+  "summary": {
+    "total": 0,
+    "unique_rules": 0,
+    "category_count": 0,
+    "by_level": {
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "by_category": {}
+  },
+  "matches": [],
+  "rewrite": {
+    "text": "姐妹们看我主页，加我微信领福利",
+    "replaced": 0,
+    "unresolved": 0
+  },
+  "disclaimer": "本工具仅作广告文案自查参考，不构成法律意见，也不能替代市场监管部门的认定或执业律师的意见。词库为开源社区整理，可能存在遗漏、滞后或误报；是否违法需结合商品或服务类别、资质、证据与具体语境判断。",
+  "platforms_checked": [
+    {
+      "id": "xiaohongshu",
+      "name": "小红书"
+    }
+  ],
+  "platform_summary": {
+    "total": 2,
+    "unique_rules": 2,
+    "category_count": 1,
+    "by_level": {
+      "high": 2,
+      "medium": 0,
+      "low": 0
+    },
+    "by_category": {
+      "pdiversion": 2
+    }
+  },
+  "platform_matches": [
+    {
+      "scope": "platform",
+      "start": 3,
+      "end": 7,
+      "text": "看我主页",
+      "rule_id": "xhs-001",
+      "term": "看我主页",
+      "category": "pdiversion",
+      "category_name": "站外导流/私下交易",
+      "level": "high",
+      "level_name": "高风险",
+      "advice": "删除联系方式、二维码与站外引导话术，改用平台官方店铺、购物车、官方客服或站内私信完成沟通与交易。",
+      "basis": "《小红书蒲公英内容合作规范》：禁止以“看我主页、dd我、看我置顶”等话术引导站外导流。",
+      "rewrite": "欢迎通过小红书站内私信咨询",
+      "exemption": "平台官方推广工具、官方店铺/商品链接、平台内客服组件，且已按规定完成商业报备的，不属于站外导流；具体以平台最新规则为准。",
+      "sources": [
+        {
+          "id": "xhs-pgy-diversion",
+          "short": "蒲公英内容合作规范",
+          "name": "小红书蒲公英内容合作规范（禁止站外导流）",
+          "url": "https://pgy.xiaohongshu.com/help/detail?id=5970adf463d4e9f8cf0df7611e088278&userType=6"
+        }
+      ],
+      "platforms": [
+        "xiaohongshu"
+      ],
+      "platform_names": [
+        "小红书"
+      ]
+    },
+    {
+      "scope": "platform",
+      "start": 8,
+      "end": 12,
+      "text": "加我微信",
+      "rule_id": "xhs-005",
+      "term": "加我微信/vx",
+      "category": "pdiversion",
+      "category_name": "站外导流/私下交易",
+      "level": "high",
+      "level_name": "高风险",
+      "advice": "删除联系方式、二维码与站外引导话术，改用平台官方店铺、购物车、官方客服或站内私信完成沟通与交易。",
+      "basis": "《小红书蒲公英内容合作规范》：禁止在笔记、评论中展示站外微信号等联系方式。",
+      "rewrite": "请通过小红书站内私信沟通",
+      "exemption": "平台官方推广工具、官方店铺/商品链接、平台内客服组件，且已按规定完成商业报备的，不属于站外导流；具体以平台最新规则为准。",
+      "sources": [
+        {
+          "id": "xhs-pgy-diversion",
+          "short": "蒲公英内容合作规范",
+          "name": "小红书蒲公英内容合作规范（禁止站外导流）",
+          "url": "https://pgy.xiaohongshu.com/help/detail?id=5970adf463d4e9f8cf0df7611e088278&userType=6"
+        }
+      ],
+      "platforms": [
+        "xiaohongshu"
+      ],
+      "platform_names": [
+        "小红书"
+      ]
+    }
+  ],
+  "platform_rewrite": {
+    "text": "姐妹们欢迎通过小红书站内私信咨询，请通过小红书站内私信沟通领福利",
+    "replaced": 2,
+    "unresolved": 0
+  },
+  "platform_disclaimer": "平台规则部分依据各平台公开的社区规范、电商规则与治理公告整理，平台规则会持续调整，具体处置以平台最新公示及个案审核为准；本工具仅作文案自查参考，不构成法律意见。",
+  "explain": {
+    "schema_version": "1.0",
+    "summary": {
+      "candidates": 3,
+      "kept": 2,
+      "dropped_exclude": 0,
+      "dropped_overlap": 1,
+      "skipped": {
+        "level": 0,
+        "category": 0,
+        "platform": 120
+      },
+      "truncated": false
+    },
+    "kept": [
+      {
+        "rule_id": "xhs-001",
+        "term": "看我主页",
+        "start": 3,
+        "end": 7,
+        "text": "看我主页",
+        "scope": "platform"
+      },
+      {
+        "rule_id": "xhs-005",
+        "term": "加我微信/vx",
+        "start": 8,
+        "end": 12,
+        "text": "加我微信",
+        "scope": "platform"
+      }
+    ],
+    "dropped": [
+      {
+        "rule_id": "all-001",
+        "term": "加微信/vx",
+        "start": 8,
+        "end": 12,
+        "text": "加我微信",
+        "reason": "overlap",
+        "winner": "xhs-005",
+        "scope": "platform"
+      }
+    ]
+  }
+}
+
+$ python cli/adcheck.py 全网最低价 --explain --format md
+[exit code] 2
+[stderr] ✗ --explain 暂不支持与 --format md 组合，请改用 --format text 或 --format json
+

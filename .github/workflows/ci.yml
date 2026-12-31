@@ -12,6 +12,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python-version: ["3.9", "3.12", "3.13"]
+        # ubuntu-latest 已指向 Ubuntu 26.04，actions/python-versions 没有该镜像的 Python 3.9 构建
+        # （实测 setup-python 报错：version '3.9' not found for Ubuntu 26.04），故 3.9 改用 ubuntu-24.04
+        exclude:
+          - os: ubuntu-latest
+            python-version: "3.9"
+        include:
+          - os: ubuntu-24.04
+            python-version: "3.9"
     runs-on: ${{ matrix.os }}
     env:
       # Windows runner 的管道默认代码页不是 UTF-8，统一让 Python 标准流按 UTF-8 输出中文提示
@@ -39,12 +47,12 @@ jobs:
       - name: 运行 Node 引擎测试
         run: node --test tests/engine.test.mjs
       - name: 安装浏览器冒烟测试依赖（仅开发期，Linux 运行）
-        if: matrix.os == 'ubuntu-latest'
+        if: startsWith(matrix.os, 'ubuntu')
         run: |
           npm ci
           npx playwright install --with-deps chromium
       - name: 运行浏览器冒烟测试（网页版 + 扩展弹窗，Linux 运行）
-        if: matrix.os == 'ubuntu-latest'
+        if: startsWith(matrix.os, 'ubuntu')
         run: npm run test:browser
       - name: 演示命令行检测（含繁体 / 全角归一化、改写稿与平台规则）
         shell: bash

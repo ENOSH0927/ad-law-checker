@@ -101,13 +101,13 @@ Python 进程收到的是字面上的 `?` 字节，原始字符信息已不可�
 
   | 维度 | 取值 |
   | --- | --- |
-  | `os` | `ubuntu-latest`、`windows-latest` |
+  | `os` | `ubuntu-latest`、`windows-latest`（Python 3.9 的 Ubuntu 任务改用 `ubuntu-24.04`，见下） |
   | `python-version` | `3.9`、`3.12`、`3.13` |
 
-  共 6 个 job；`python-version` 保留原有 `3.12`。
+  共 6 个 job；`python-version` 保留原有 `3.12`。2027-01-01 实测发现 `ubuntu-latest` 已指向 Ubuntu 26.04，`actions/setup-python` 报 `The version '3.9' with architecture 'x64' was not found for Ubuntu 26.04`，因此用 `exclude` 去掉 `ubuntu-latest + 3.9`，再用 `include` 增加 `ubuntu-24.04 + 3.9`；浏览器冒烟测试条件同步改为 `startsWith(matrix.os, 'ubuntu')`，Ubuntu 的 3 个 Python 版本仍全部运行。
 - job 级环境变量 `PYTHONIOENCODING: utf-8`：Windows runner 的管道默认代码页不是 UTF-8，避免 `tools/build.py --check` 等步骤输出中文时编码失败。
 - `检查 JavaScript 语法`、`演示命令行检测` 两步显式 `shell: bash`（Windows runner 通过自带的 Git Bash 执行原 bash 循环与多行命令）。
-- `安装浏览器冒烟测试依赖`、`运行浏览器冒烟测试` 两步加 `if: matrix.os == 'ubuntu-latest'`：`npx playwright install --with-deps` 依赖 apt/sudo，Windows 不可用；浏览器冒烟测试仍在 Linux 的 3 个 Python 版本上运行。
+- `安装浏览器冒烟测试依赖`、`运行浏览器冒烟测试` 两步加 `if: startsWith(matrix.os, 'ubuntu')`：`npx playwright install --with-deps` 依赖 apt/sudo，Windows 不可用；浏览器冒烟测试在 Ubuntu 的 3 个 Python 版本上运行。
 - 触发条件新增 `workflow_dispatch`（Actions 页可手动 Run workflow，便于 `[skip ci]` 之后重新验证），原有 `push` / `pull_request` 保留；Node 22、`build.py --check`、`gen_t2s.mjs --check`、Python/Node 单元测试步骤保持不变。
 
 ### 2.4 测试（`tests/test_adcheck.py`）

@@ -780,17 +780,6 @@ class V05CliTest(unittest.TestCase):
             self.assertTrue((out_dir / "summary.csv").exists())
             self.assertTrue((out_dir / "a.txt.adcheck.md").exists())
             self.assertTrue((out_dir / "sub" / "b.md.adcheck.md").exists())
-            # 相对路径目录输入同样不应把目录名写进 out-dir（网页与 CI 常用相对路径）
-            import os as _os
-            out_rel = root / "out-rel"
-            code_rel, _ = self.run_cli([
-                "--batch", _os.path.relpath(src, Path.cwd()), "--format", "md",
-                "--out-dir", str(out_rel), "--no-color",
-            ])
-            self.assertEqual(code_rel, 0)
-            self.assertTrue((out_rel / "a.txt.adcheck.md").exists())
-            self.assertTrue((out_rel / "sub" / "b.md.adcheck.md").exists())
-            self.assertFalse((out_rel / "copy").exists())
             # 输出目录在输入目录内时，二次运行不应把 out/ 下的报告再次纳入扫描
             code2, out2 = self.run_cli(["--batch", str(src), "--out-dir", str(src / "reports"), "--format", "csv", "--no-color"])
             self.assertEqual(code2, 0)
@@ -798,6 +787,25 @@ class V05CliTest(unittest.TestCase):
             self.assertEqual(code3, 0)
             self.assertIn("扫描文件 2 个", out3)
             self.assertNotIn("summary.csv", out3)
+
+    def test_batch_relative_directory_output_flat(self) -> None:
+        """相对路径目录输入不应把目录名重复写进 out-dir（CI 与网页常用相对路径）。"""
+        import os as _os
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as td:
+            base = Path(td)
+            src = base / "copy"
+            (src / "sub").mkdir(parents=True)
+            (src / "a.txt").write_text("全网第一，包上名校！", encoding="utf-8")
+            (src / "sub" / "b.md").write_text("# 标题\n今天天气不错，适合散步。", encoding="utf-8")
+            out_dir = base / "out"
+            rel_src = _os.path.relpath(src, Path.cwd())
+            code, _ = self.run_cli([
+                "--batch", rel_src, "--format", "md", "--out-dir", str(out_dir), "--no-color",
+            ])
+            self.assertEqual(code, 0)
+            self.assertTrue((out_dir / "a.txt.adcheck.md").exists())
+            self.assertTrue((out_dir / "sub" / "b.md.adcheck.md").exists())
+            self.assertFalse((out_dir / "copy").exists())
 
     def test_batch_json_and_csv(self) -> None:
         with tempfile.TemporaryDirectory() as td:

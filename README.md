@@ -461,7 +461,7 @@ jobs:
 python tools/build.py                        # 校验词库并同步 index.html 与 extension/（含内嵌 opencc-js、vendor 副本、industries.js 与许可证）
 python tools/build.py --check                # 只校验 + 检查同步（CI 用）
 node tools/gen_t2s.mjs --check               # 检查 data/t2s.json 与 opencc-js 生成结果是否同步（CI 用）
-python -m unittest discover -s tests -v      # 运行 111 个 Python 单元测试（含 --explain、句子语境、评测集门禁与 v0.5 行业/自定义/批量）
+python -m unittest discover -s tests -v      # 运行 112 个 Python 单元测试（含 --explain、句子语境、评测集门禁与 v0.5 行业/自定义/批量）
 python tools/eval_fp.py                      # 运行误报评测集（指标 / FP 明细 / 门禁）
 node --test tests/engine.test.mjs            # 运行 33 个 Node 引擎测试
 npm ci && npm run test:browser               # 浏览器冒烟测试（Playwright 仅开发依赖，需先 npx playwright install chromium 或本机 Edge/Chrome）

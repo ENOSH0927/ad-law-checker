@@ -29,7 +29,7 @@
 - **`--explain` schema 1.1**：`summary` 新增 `dropped_context`，`dropped[]` 新增 `reason: "context"` 及 `signal` / `signal_label` / `sentence` / `sentence_start` / `sentence_end`；文本输出新增「句子语境」计数与「句子语境·标签」条目；CLI `--explain` 与 v0.5 的行业模式、自定义词库同时可用。
 - **误报评测集（`eval/`）**：`eval/negatives.jsonl` 新增 `neg-063`～`neg-068`（法规 / 清单引用、第一人称体验、逗号分句），`eval/positives.jsonl` 新增 `pos-056`～`pos-060` 反例（自称、同分句营销信号、无补语转述、非第一人称、标准引用后转折等），`neg-007` 由已知残余误报转为已修复；`fp_count` 1 → 0、`fp_rate` 0.00%、`recall` 100%，并新增 `tools/eval_fp.py` 与 `tests/test_eval_gate.py` 门禁测试。
 - **构建与同步**：`tools/build.py` 新增 `data/industries.json` 校验（版本、数量、类目、专项规则字段、来源、正则与词条去重）与 `/* @adcheck-industries:start */…/* @adcheck-industries:end */` 注入块，同步生成 `extension/industries.js`，并更新 manifest 内容脚本顺序为 `vendor/opencc-js/t2cn.js → engine.js → data.js → platforms.js → industries.js → content.js`；同时保留 `validate_context` 校验。
-- **测试与 CI**：Python 测试增至 **111 条**（行业数据校验、行业模式类目过滤、自定义词库竖线/CSV/JSON/错误、批量检测与输出目录、docx/xlsx 读取、Action 文件与版本文档一致性，以及 `--explain`、句子语境与评测集门禁）；Node 测试增至 **33 条**（行业模式、自定义解析、自定义优先级与报告、句子级语境识别）；浏览器冒烟测试扩展到行业模式、自定义词库、批量检测与下载汇总、扩展弹窗自定义词库；CI 扩展为 Ubuntu/Windows × Python 3.9/3.12/3.13 矩阵，并新增行业与批量检测演示。
+- **测试与 CI**：Python 测试增至 **112 条**（行业数据校验、行业模式类目过滤、自定义词库竖线/CSV/JSON/错误、批量检测与输出目录、docx/xlsx 读取、Action 文件与版本文档一致性，以及 `--explain`、句子语境与评测集门禁）；Node 测试增至 **33 条**（行业模式、自定义解析、自定义优先级与报告、句子级语境识别）；浏览器冒烟测试扩展到行业模式、自定义词库、批量检测与下载汇总、扩展弹窗自定义词库；CI 扩展为 Ubuntu/Windows × Python 3.9/3.12/3.13 矩阵，并新增行业与批量检测演示。
 - **升级计划文档**：新增 [docs/ad-law-checker-upgrade-plan.md](docs/ad-law-checker-upgrade-plan.md)（及 `.docx`）、[docs/explain-schema.md](docs/explain-schema.md)、[docs/eval-report-2026-12-31.md](docs/eval-report-2026-12-31.md) 等设计与评测记录。
 
 ### 变更

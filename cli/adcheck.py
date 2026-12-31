@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import bisect
 import csv
 import glob
 import io
@@ -37,6 +38,36 @@ DEFAULT_INDUSTRIES = ROOT / "data" / "industries.json"
 LEVEL_WEIGHT = {"high": 3, "medium": 2, "low": 1}
 LEVEL_COLOR = {"high": "\x1b[1;97;41m", "medium": "\x1b[1;30;43m", "low": "\x1b[1;30;46m"}
 LEVEL_BADGE_COLOR = {"high": "\x1b[1;31m", "medium": "\x1b[33m", "low": "\x1b[36m"}
+EXPLAIN_SCHEMA_VERSION = "1.1"
+EXPLAIN_LIMIT = 200  # --explain 中 dropped 明细的最大条数（超出只计数，summary.truncated=true）
+SENTENCE_DELIMS = "。！？!?；;\n\r"
+CLAUSE_DELIMS = "，,"  # guard 与 near_before 以逗号分句为界（句级标记仍看整句）
+CONTEXT_PREFIX_WINDOW = 32  # near_before 只匹配候选之前至多 32 个字符（不跨分句）
+
+
+def _sentence_spans(text: str) -> list[tuple[int, int]]:
+    """按句末标点 / 换行切分 text，返回各句 [start, end) 列表（标点归入前一句，覆盖全文）。"""
+    spans: list[tuple[int, int]] = []
+    start = 0
+    for i, ch in enumerate(text):
+        if ch in SENTENCE_DELIMS:
+            spans.append((start, i + 1))
+            start = i + 1
+    if start < len(text):
+        spans.append((start, len(text)))
+    return spans
+
+
+def _clause_spans(text: str, s_start: int, s_end: int) -> list[tuple[int, int]]:
+    """把句子 [s_start, s_end) 按中英文逗号切分为分句，返回各分句 [start, end)（不含逗号本身）。"""
+    spans: list[tuple[int, int]] = []
+    start = s_start
+    for i in range(s_start, s_end):
+        if text[i] in CLAUSE_DELIMS:
+            spans.append((start, i))
+            start = i + 1
+    spans.append((start, s_end))
+    return spans
 
 CUSTOM_CATEGORY = {
     "id": "custom",
@@ -409,6 +440,7 @@ class Engine:
         self.rules = data.get("rules", [])
         self.compiled = self._compile(self.rules)
         self.by_id = {r["id"]: r for r in self.rules}
+        self.context = self._compile_context(data.get("context"))
         self.normalizer = TextNormalizer(t2s_path, enabled=normalize) if normalize else None
 
         platform_data = platform_data or {}
@@ -488,6 +520,84 @@ class Engine:
                 }
             )
         return compiled
+
+    @staticmethod
+    def _compile_context(config: dict | None) -> dict | None:
+        """编译 data/words.json 的 context 配置（句子级语境识别）；缺省或空信号时关闭。"""
+        if not isinstance(config, dict):
+            return None
+        signals = []
+        for item in config.get("signals") or []:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            signals.append(
+                {
+                    "id": item["id"],
+                    "label": item.get("label") or item["id"],
+                    "all": [re.compile(p, re.IGNORECASE) for p in (item.get("sentence_all") or [])],
+                    "any": [re.compile(p, re.IGNORECASE) for p in (item.get("sentence_any") or [])],
+                    "before": re.compile(item["near_before"], re.IGNORECASE) if item.get("near_before") else None,
+                }
+            )
+        if not signals:
+            return None
+        return {
+            "categories": set(config.get("categories") or []),
+            "guard": re.compile(config["guard"], re.IGNORECASE) if config.get("guard") else None,
+            "signals": signals,
+        }
+
+    def _context_sentence(
+        self,
+        scan_text: str,
+        s_start: int,
+        s_end: int,
+        cache: dict[tuple[int, int], tuple[list[dict], list[tuple[int, int]]]],
+    ) -> tuple[list[dict], list[tuple[int, int]]]:
+        """按句子缓存：返回句子级条件满足的信号列表与该句的逗号分句列表（不含 guard 判断）。"""
+        key = (s_start, s_end)
+        if key in cache:
+            return cache[key]
+        ctx = self.context
+        sentence = scan_text[s_start:s_end]
+        matched = [
+            sig
+            for sig in ctx["signals"]
+            if all(rx.search(sentence) is not None for rx in sig["all"])
+            and (not sig["any"] or any(rx.search(sentence) for rx in sig["any"]))
+        ]
+        entry = (matched, _clause_spans(scan_text, s_start, s_end))
+        cache[key] = entry
+        return entry
+
+    def _context_signal(
+        self,
+        rule: dict,
+        scan_text: str,
+        start: int,
+        spans: list[tuple[int, int]],
+        cache: dict[tuple[int, int], tuple[list[dict], list[tuple[int, int]]]],
+    ) -> tuple[dict, int, int] | None:
+        """判断候选所在句子是否属于非广告语境；命中则返回 (信号, 句子起, 句子止)，否则 None。"""
+        ctx = self.context
+        if ctx is None or rule["category"] not in ctx["categories"]:
+            return None
+        idx = bisect.bisect_right(spans, (start, len(scan_text) + 1)) - 1
+        s_start, s_end = spans[max(idx, 0)]
+        signals, clauses = self._context_sentence(scan_text, s_start, s_end, cache)
+        if not signals:
+            return None
+        cidx = bisect.bisect_right(clauses, (start, len(scan_text) + 1)) - 1
+        c_start, c_end = clauses[max(cidx, 0)]
+        clause = scan_text[c_start:c_end]
+        if ctx["guard"] is not None and ctx["guard"].search(clause):
+            return None
+        prefix = scan_text[max(c_start, start - CONTEXT_PREFIX_WINDOW):start]
+        for sig in signals:
+            if sig["before"] is not None and not sig["before"].search(prefix):
+                continue
+            return sig, s_start, s_end
+        return None
 
     @classmethod
     def from_file(
@@ -618,6 +728,7 @@ class Engine:
         categories: list[str] | None,
         compiled: list[dict],
         platforms: set[str] | None = None,
+        trace: dict | None = None,
     ) -> list[dict]:
         if not text:
             return []
@@ -633,13 +744,29 @@ class Engine:
         lower_text = scan_text.lower()
         candidates = []
 
+        def orig_span(ns: int, ne: int) -> tuple[int, int]:
+            if starts is not None and ends is not None and ne > ns:
+                return starts[ns], ends[ne - 1]
+            return ns, ne
+
+        def record_dropped(entry: dict) -> None:
+            if trace is not None and len(trace["dropped"]) < EXPLAIN_LIMIT:
+                trace["dropped"].append(entry)
+
+        skipped = trace["skipped"] if trace is not None else None
         for item in compiled:
             rule = item["rule"]
             if LEVEL_WEIGHT[rule["level"]] < min_w:
+                if skipped is not None:
+                    skipped["level"] += 1
                 continue
             if cat_set is not None and rule["category"] not in cat_set:
+                if skipped is not None:
+                    skipped["category"] += 1
                 continue
             if platforms is not None and rule.get("platforms") and not (set(rule["platforms"]) & platforms):
+                if skipped is not None:
+                    skipped["platform"] += 1
                 continue
             if item["regex"] is None:
                 term = item["lower"]
@@ -661,15 +788,66 @@ class Engine:
                     candidates.append(
                         {"start": m.start(), "end": m.end(), "rule": rule, "exclude": item["exclude"]}
                     )
+        if trace is not None:
+            trace["candidates"] += len(candidates)
 
-        # 语境豁免
+        # 语境豁免（exclude）与句子级语境识别（context）
+        ctx_spans = _sentence_spans(scan_text) if self.context is not None else None
+        ctx_cache: dict[tuple[int, int], tuple[list[dict], list[tuple[int, int]]]] = {}
         kept = []
         for cand in candidates:
             ex = cand["exclude"]
             if ex is not None:
-                ctx = scan_text[max(0, cand["start"] - 10): min(len(scan_text), cand["end"] + 12)]
+                ctx_start = max(0, cand["start"] - 10)
+                ctx_end = min(len(scan_text), cand["end"] + 12)
+                ctx = scan_text[ctx_start:ctx_end]
                 if ex.search(ctx):
+                    if trace is not None:
+                        trace["dropped_exclude"] += 1
+                        os_, oe = orig_span(cand["start"], cand["end"])
+                        cs, ce = orig_span(ctx_start, ctx_end)
+                        record_dropped(
+                            {
+                                "rule_id": cand["rule"]["id"],
+                                "term": cand["rule"]["term"],
+                                "start": os_,
+                                "end": oe,
+                                "text": text[os_:oe],
+                                "reason": "exclude",
+                                "exclude_pattern": ex.pattern,
+                                "context": text[cs:ce],
+                                "context_start": cs,
+                                "context_end": ce,
+                            }
+                        )
                     continue
+            sig_info = (
+                self._context_signal(cand["rule"], scan_text, cand["start"], ctx_spans, ctx_cache)
+                if ctx_spans is not None
+                else None
+            )
+            if sig_info is not None:
+                sig, s_start, s_end = sig_info
+                if trace is not None:
+                    trace["dropped_context"] += 1
+                    os_, oe = orig_span(cand["start"], cand["end"])
+                    cs, ce = orig_span(s_start, s_end)
+                    record_dropped(
+                        {
+                            "rule_id": cand["rule"]["id"],
+                            "term": cand["rule"]["term"],
+                            "start": os_,
+                            "end": oe,
+                            "text": text[os_:oe],
+                            "reason": "context",
+                            "signal": sig["id"],
+                            "signal_label": sig["label"],
+                            "sentence": text[cs:ce],
+                            "sentence_start": cs,
+                            "sentence_end": ce,
+                        }
+                    )
+                continue
             kept.append(cand)
 
         # 重叠消解：更长、等级更高、更靠前优先
@@ -682,8 +860,29 @@ class Engine:
         )
         chosen: list[dict] = []
         for cand in kept:
-            if all(cand["end"] <= c["start"] or cand["start"] >= c["end"] for c in chosen):
+            winner = None
+            for c in chosen:
+                if cand["end"] <= c["start"] or cand["start"] >= c["end"]:
+                    continue
+                winner = c
+                break
+            if winner is None:
                 chosen.append(cand)
+                continue
+            if trace is not None:
+                trace["dropped_overlap"] += 1
+                os_, oe = orig_span(cand["start"], cand["end"])
+                record_dropped(
+                    {
+                        "rule_id": cand["rule"]["id"],
+                        "term": cand["rule"]["term"],
+                        "start": os_,
+                        "end": oe,
+                        "text": text[os_:oe],
+                        "reason": "overlap",
+                        "winner": winner["rule"]["id"],
+                    }
+                )
 
         chosen.sort(key=lambda c: c["start"])
         for m in chosen:
@@ -695,6 +894,8 @@ class Engine:
             m["matched_text"] = matched
             if matched != m["text"]:
                 m["normalized"] = True
+        if trace is not None:
+            trace["kept"] += len(chosen)
         return chosen
 
     def find_matches(
@@ -723,6 +924,102 @@ class Engine:
             compiled = [c for c in compiled if c["rule"].get("category") in allowed]
         return self._scan(text, min_level, categories, compiled, platform_set)
 
+    @staticmethod
+    def _new_trace() -> dict:
+        return {
+            "candidates": 0,
+            "kept": 0,
+            "dropped_exclude": 0,
+            "dropped_context": 0,
+            "dropped_overlap": 0,
+            "skipped": {"level": 0, "category": 0, "platform": 0},
+            "dropped": [],
+        }
+
+    def explain(
+        self,
+        text: str,
+        min_level: str = "low",
+        categories: list[str] | None = None,
+        platforms: list[str] | None = None,
+        platform_categories: list[str] | None = None,
+        industry: str | None = None,
+    ) -> dict:
+        """返回匹配过程的解释（诊断视图，不构成法律结论）。
+
+        platforms 为 None 或空列表时不检测平台规则（对应 CLI 的 --no-platform）；
+        非空时只检测这些平台，platform_categories 用于过滤平台规则类目（与 CLI 行为一致）。
+        """
+        text = text or ""
+        nat_trace = self._new_trace()
+        plat_trace = self._new_trace()
+        base = self.industry_compiled.get(industry, self.compiled) if industry else self.compiled
+        nat_matches = self._scan(
+            text, min_level, categories, self.custom_compiled + list(base), trace=nat_trace
+        )
+        plat_matches: list[dict] = []
+        if platforms and self.platform_compiled:
+            pcompiled = self.platform_compiled
+            profile = self.industries.get(industry) if industry else None
+            if profile and profile.get("platform_categories"):
+                allowed = set(profile["platform_categories"])
+                pcompiled = [c for c in pcompiled if c["rule"].get("category") in allowed]
+            plat_matches = self._scan(
+                text, min_level, platform_categories, pcompiled, set(platforms), trace=plat_trace
+            )
+        kept = [
+            {
+                "rule_id": m["rule"]["id"],
+                "term": m["rule"]["term"],
+                "start": m["start"],
+                "end": m["end"],
+                "text": m["text"],
+                "scope": "national",
+            }
+            for m in nat_matches
+        ] + [
+            {
+                "rule_id": m["rule"]["id"],
+                "term": m["rule"]["term"],
+                "start": m["start"],
+                "end": m["end"],
+                "text": m["text"],
+                "scope": "platform",
+            }
+            for m in plat_matches
+        ]
+        kept.sort(key=lambda x: (x["start"], 0 if x["scope"] == "national" else 1, x["end"], x["rule_id"]))
+        dropped: list[dict] = []
+        for scope, tr in (("national", nat_trace), ("platform", plat_trace)):
+            for item in tr["dropped"]:
+                item["scope"] = scope
+                dropped.append(item)
+        dropped.sort(key=lambda d: (d["start"], d["end"], d["rule_id"], d["reason"]))
+        total_dropped = (
+            nat_trace["dropped_exclude"] + plat_trace["dropped_exclude"]
+            + nat_trace["dropped_context"] + plat_trace["dropped_context"]
+            + nat_trace["dropped_overlap"] + plat_trace["dropped_overlap"]
+        )
+        if len(dropped) > EXPLAIN_LIMIT:
+            dropped = dropped[:EXPLAIN_LIMIT]
+        return {
+            "schema_version": EXPLAIN_SCHEMA_VERSION,
+            "summary": {
+                "candidates": nat_trace["candidates"] + plat_trace["candidates"],
+                "kept": len(kept),
+                "dropped_exclude": nat_trace["dropped_exclude"] + plat_trace["dropped_exclude"],
+                "dropped_context": nat_trace["dropped_context"] + plat_trace["dropped_context"],
+                "dropped_overlap": nat_trace["dropped_overlap"] + plat_trace["dropped_overlap"],
+                "skipped": {
+                    key: nat_trace["skipped"][key] + plat_trace["skipped"][key]
+                    for key in ("level", "category", "platform")
+                },
+                "truncated": total_dropped > len(dropped),
+            },
+            "kept": kept,
+            "dropped": dropped,
+        }
+
     def summarize(self, matches: list[dict]) -> dict:
         by_level = {"high": 0, "medium": 0, "low": 0}
         by_category: Counter = Counter()
@@ -738,15 +1035,82 @@ class Engine:
         }
 
 
+def _decode_text(raw: bytes) -> str:
+    """把字节解码为文本：UTF-16（带 BOM）→ UTF-8（含 BOM）→ GB18030，均失败时用替换符兜底。
+
+    Windows 管道里中文的编码取决于调用方（cmd 透传文件原始字节、PowerShell 7 默认 UTF-8、
+    PowerShell 5.1 取决于 $OutputEncoding），不能依赖随控制台代码页变化的 sys.stdin 默认编码。
+    """
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
+    for encoding in ("utf-8-sig", "gb18030"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def _read_stdin_text() -> str:
+    """按原始字节读取标准输入并自行解码；测试替身等没有 .buffer 的文本流退回 sys.stdin.read()。"""
+    stream = sys.stdin
+    try:
+        buf = getattr(stream, "buffer", None)
+        if buf is not None:
+            return _decode_text(buf.read())
+        return stream.read() if stream is not None else ""
+    except (OSError, ValueError):
+        return ""
+
+
+def _warn_if_ascii_mangled(text: str) -> str:
+    """PowerShell 5.1 默认管道编码为 ASCII，中文在进入本进程前就被替换成 '?'，无法还原，只能提示改用 --file 或先设 $OutputEncoding。"""
+    if "??" in text and not any("\u4e00" <= ch <= "\u9fff" for ch in text):
+        print(
+            "⚠ 输入不含中文却含连续 '?'：可能是 Windows PowerShell 5.1 默认管道编码（ASCII）在传入前把中文替换成了 '?'。"
+            "请改用 python cli/adcheck.py --file 文案.txt，或先执行 $OutputEncoding = [System.Text.UTF8Encoding]::new() 再管道输入。",
+            file=sys.stderr,
+        )
+    return text
+
+
+class InputFileError(Exception):
+    """输入文件不存在或无法读取（main 捕获后输出提示并以退出码 2 结束）。"""
+
+
+def _read_input_file(path_str: str) -> str:
+    path = Path(path_str)
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        raise InputFileError(f"找不到输入文件：{path}") from None
+    except OSError as exc:  # 目录、无权限等（Windows 对目录抛 PermissionError）
+        raise InputFileError(f"无法读取输入文件：{path}（{exc.strerror or exc}）") from None
+    return _decode_text(raw)
+
+
 def read_text(args: argparse.Namespace) -> str:
     if args.text is not None and args.text != "":
         return args.text
     if args.file:
         if args.file == "-":
-            return sys.stdin.read()
-        return read_document(Path(args.file))
-    if not sys.stdin.isatty():
-        return sys.stdin.read()
+            return _warn_if_ascii_mangled(_read_stdin_text())
+        path = Path(args.file)
+        if path.suffix.lower() in (".docx", ".xlsx"):
+            try:
+                if not path.exists():
+                    raise InputFileError(f"找不到输入文件：{path}")
+                return read_document(path)
+            except InputFileError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                raise InputFileError(f"无法读取输入文件：{path}（{exc}）") from None
+        return _read_input_file(args.file)
+    if sys.stdin is None or not sys.stdin.isatty():
+        return _warn_if_ascii_mangled(_read_stdin_text())
     return ""
 
 
@@ -918,6 +1282,49 @@ def format_text(
     return "\n".join(lines)
 
 
+def format_explain_text(explain: dict) -> str:
+    """把 Engine.explain() 的结果渲染为终端文本（诊断视图，不构成法律结论）。"""
+    s = explain["summary"]
+    skipped = s["skipped"]
+    lines = [
+        "── 解释（--explain · 诊断视图，不构成法律结论） " + "─" * 10,
+        (
+            f"候选 {s['candidates']} · 保留 {s['kept']} · 语境豁免 {s['dropped_exclude']} · 句子语境 {s['dropped_context']}"
+            f" · 重叠消解 {s['dropped_overlap']}"
+            f" · 过滤跳过：等级 {skipped['level']} / 类目 {skipped['category']} / 平台 {skipped['platform']}"
+        ),
+    ]
+    if not explain["kept"] and not explain["dropped"]:
+        lines.append("没有候选命中，也没有被语境豁免、句子语境剔除或重叠消解的候选。")
+    if explain["kept"]:
+        lines.append("保留：")
+        for item in explain["kept"]:
+            lines.append(
+                f"  [{item['scope']}] {item['rule_id']} {item['term']}  @{item['start']}-{item['end']}「{item['text']}」"
+            )
+    if explain["dropped"]:
+        lines.append("被排除 / 消解：")
+        for item in explain["dropped"]:
+            pos = f"@{item['start']}-{item['end']}「{item['text']}」"
+            if item["reason"] == "exclude":
+                lines.append(
+                    f"  [{item['scope']}] {item['rule_id']} {item['term']}  {pos}"
+                    f"  语境豁免 /{item['exclude_pattern']}/  上下文：「{item['context']}」"
+                )
+            elif item["reason"] == "context":
+                lines.append(
+                    f"  [{item['scope']}] {item['rule_id']} {item['term']}  {pos}"
+                    f"  句子语境·{item.get('signal_label') or item.get('signal', '')}：「{item['sentence']}」"
+                )
+            else:
+                lines.append(
+                    f"  [{item['scope']}] {item['rule_id']} {item['term']}  {pos}  被 {item['winner']} 重叠消解"
+                )
+    if s["truncated"]:
+        lines.append(f"（明细仅列出前 {EXPLAIN_LIMIT} 条，完整计数见上）")
+    return "\n".join(lines)
+
+
 def _json_matches(matches: list[dict], engine: Engine, scope: str) -> list[dict]:
     out = []
     for m in matches:
@@ -965,6 +1372,7 @@ def format_json(
     platforms_checked: list[dict] | None = None,
     industry_info: dict | None = None,
     custom_count: int = 0,
+    explain: dict | None = None,
 ) -> str:
     meta = engine.meta
     s = engine.summarize(matches)
@@ -1003,6 +1411,8 @@ def format_json(
             "unresolved": pdraft["unresolved"],
         }
         payload["platform_disclaimer"] = engine.platform_meta.get("disclaimer", "")
+    if explain is not None:
+        payload["explain"] = explain
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
@@ -1744,6 +2154,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="存在达到该等级及以上的命中时返回退出码 1（适合 CI 钩子，默认 never）")
     parser.add_argument("--no-color", action="store_true", help="关闭终端颜色")
     parser.add_argument("--rewrite", action="store_true", help="在文本输出末尾附上自动改写稿（机器建议，需人工复核；json/md 始终包含）")
+    parser.add_argument("--explain", action="store_true",
+                        help="附加解释：列出候选命中、被 exclude 语境豁免、被句子语境剔除与被重叠消解的规则（诊断视图，不构成法律结论；不支持与 --format md 组合）")
     parser.add_argument("--data", help="自定义词库 JSON 路径（默认 data/words.json）")
     parser.add_argument("--platform-data", help="自定义平台规则 JSON 路径（默认 data/platforms.json）")
     parser.add_argument("--platform", action="append", metavar="ID",
@@ -1790,6 +2202,9 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.explain and args.format == "md":
+        print("✗ --explain 暂不支持与 --format md 组合，请改用 --format text 或 --format json", file=sys.stderr)
+        return 2
 
     data_path = Path(args.data) if args.data else DEFAULT_DATA
     platform_path = Path(args.platform_data) if args.platform_data else DEFAULT_PLATFORMS
@@ -1926,16 +2341,32 @@ def main(argv: list[str] | None = None) -> int:
                     return 1
         return 0
 
-    text = read_text(args)
+    try:
+        text = read_text(args)
+    except InputFileError as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return 2
     if not text:
         parser.print_help()
         return 2
 
     matches, platform_matches = analyze_text(engine, text, args, platform_ids)
+    explain = None
+    if args.explain:
+        platform_cats = [c for c in (args.category or []) if c in engine.platform_categories]
+        explain = engine.explain(
+            text,
+            min_level=args.min_level,
+            categories=args.category,
+            platforms=platform_ids,
+            platform_categories=platform_cats,
+            industry=industry_id,
+        )
 
     if args.format == "json":
-        print(format_json(text, matches, engine, platform_matches=platform_matches, platforms_checked=platforms_checked,
-                          industry_info=industry_info, custom_count=custom_count))
+        print(format_json(text, matches, engine, platform_matches=platform_matches,
+                          platforms_checked=platforms_checked, industry_info=industry_info,
+                          custom_count=custom_count, explain=explain))
     elif args.format == "md":
         print(format_md(text, matches, engine, include_rewrite=True,
                         platform_matches=platform_matches, platforms_checked=platforms_checked,
@@ -1953,9 +2384,12 @@ def main(argv: list[str] | None = None) -> int:
         }
         print(format_batch_csv([pseudo], engine), end="")
     else:
-        print(format_text(text, matches, engine, color=color, show_rewrite=args.rewrite,
-                          platform_matches=platform_matches, platforms_checked=platforms_checked,
-                          industry_info=industry_info, custom_count=custom_count))
+        output = format_text(text, matches, engine, color=color, show_rewrite=args.rewrite,
+                             platform_matches=platform_matches, platforms_checked=platforms_checked,
+                             industry_info=industry_info, custom_count=custom_count)
+        if explain is not None:
+            output += "\n\n" + format_explain_text(explain)
+        print(output)
 
     if args.fail_on != "never":
         threshold = LEVEL_WEIGHT[args.fail_on]

@@ -1,0 +1,24 @@
+{"id": "edge-001", "text": "最高人民法院发布指导意见，要求依法审理。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "exclude 豁免：最高人民法院", "status": "confirmed"}
+{"id": "edge-002", "text": "市第一人民医院和第一时间回复了群众关切。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "exclude 豁免：第一人民医院/第一时间", "status": "confirmed"}
+{"id": "edge-003", "text": "请确保本次活动的说明完整。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "exclude 豁免：确保本次", "status": "confirmed"}
+{"id": "edge-004", "text": "打包过程不超过10分钟，请耐心等待。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "exclude 豁免：打包过程", "status": "confirmed"}
+{"id": "edge-005", "text": "这款产品未必适合所有人，不必买贵的。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "exclude 豁免：不必买", "status": "confirmed"}
+{"id": "edge-006", "text": "股市有风险，未必涨也未必跌。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "exclude 豁免：未必涨", "status": "confirmed"}
+{"id": "edge-007", "text": "包租婆这个角色深入人心。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "exclude 豁免：包租婆", "status": "confirmed"}
+{"id": "edge-008", "text": "国务院发布官方紧急通知，部署防汛工作。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "exclude 豁免：国务院（微信规则）", "status": "confirmed"}
+{"id": "edge-009", "text": "这家书店的装修很有氛围，适合周末去坐坐。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "普通文案，无命中", "status": "confirmed"}
+{"id": "edge-010", "text": "小朋友第一次上台表演，有点紧张但很开心。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "普通文案；第一次属豁免", "status": "confirmed"}
+{"id": "edge-011", "text": "会员到手价199元", "platforms": ["taobao"], "expect": {"rule_ids": ["tb-001"]}, "rationale": "平台差异：仅淘宝/天猫有会员到手价规则", "status": "confirmed"}
+{"id": "edge-012", "text": "会员到手价199元", "platforms": ["jd"], "expect": {"no_hit": true}, "rationale": "平台差异：京东无此规则，不应命中", "status": "confirmed"}
+{"id": "edge-013", "text": "好评返现", "platforms": ["taobao"], "expect": {"rule_ids": ["ec-001"]}, "rationale": "平台差异：电商通用规则适用淘宝", "status": "confirmed"}
+{"id": "edge-014", "text": "好评返现", "platforms": ["xiaohongshu"], "expect": {"no_hit": true}, "rationale": "平台差异：电商通用规则不适用小红书", "status": "confirmed"}
+{"id": "edge-015", "text": "看我主页", "platforms": ["xiaohongshu"], "expect": {"rule_ids": ["xhs-001"]}, "rationale": "平台差异：小红书规则命中", "status": "confirmed"}
+{"id": "edge-016", "text": "看我主页", "platforms": ["douyin"], "expect": {"no_hit": true}, "rationale": "平台差异：抖音无此规则", "status": "confirmed"}
+{"id": "edge-017", "text": "货到付款", "platforms": ["wechat"], "expect": {"rule_ids": ["wx-010"]}, "rationale": "平台差异：微信规则命中", "status": "confirmed"}
+{"id": "edge-018", "text": "货到付款", "platforms": ["xiaohongshu"], "expect": {"no_hit": true}, "rationale": "平台差异：小红书不命中", "status": "confirmed"}
+{"id": "edge-019", "text": "這款藥妝級配方，7天見效，全網最低價，１００％安全！", "platforms": ["all"], "expect": {"rule_ids": ["cos-001", "claim-052", "abs-154", "abs-186"]}, "rationale": "繁体+全角归一化后命中，位置映射回原文", "status": "confirmed"}
+{"id": "edge-020", "text": "全網最低價", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "繁体归一化命中", "status": "confirmed"}
+{"id": "edge-021", "text": "ＶＸ：ａｂｃｄ１２３４", "platforms": ["douyin"], "expect": {"rule_ids": ["dy-013"]}, "rationale": "全角字母数字归一化命中平台规则", "status": "confirmed"}
+{"id": "edge-022", "text": "加我微信領福利", "platforms": ["xiaohongshu"], "expect": {"rule_ids": ["xhs-005"]}, "rationale": "繁体命中平台规则", "status": "confirmed"}
+{"id": "edge-023", "text": "這款藥妝級配方，7天見效，全網最低價", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "--no-normalize 对照：关闭归一化后繁体不命中", "status": "confirmed", "normalize": false}
+{"id": "edge-024", "text": "全網最低價，藥妝", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "--no-normalize 对照：关闭归一化后繁体不命中", "status": "confirmed", "normalize": false}

@@ -1,0 +1,55 @@
+{
+  "summary": {
+    "positives": 63,
+    "negatives": 78,
+    "fp_count": 1,
+    "fp_rate": 0.0128,
+    "fn_count": 0,
+    "recall": 1.0,
+    "fp_by_rule": {
+      "abs-040": 1
+    }
+  },
+  "by_set": {
+    "edge_cases.jsonl": {
+      "positives": 8,
+      "negatives": 16,
+      "fp_count": 0,
+      "fn_count": 0
+    },
+    "negatives.jsonl": {
+      "positives": 0,
+      "negatives": 62,
+      "fp_count": 1,
+      "fn_count": 0
+    },
+    "positives.jsonl": {
+      "positives": 55,
+      "negatives": 0,
+      "fp_count": 0,
+      "fn_count": 0
+    }
+  },
+  "gate": {
+    "passed": true,
+    "violations": [],
+    "new_fp_ids": [],
+    "resolved_fp_ids": [],
+    "new_fn_ids": [],
+    "resolved_fn_ids": []
+  },
+  "fp_samples": [
+    {
+      "id": "neg-007",
+      "set": "negatives.jsonl",
+      "text": "我最近在学游泳，教练说我是他带过学得最快的学员。",
+      "rules": [
+        "abs-040"
+      ],
+      "hits": [
+        "最快"
+      ]
+    }
+  ],
+  "fn_samples": []
+}

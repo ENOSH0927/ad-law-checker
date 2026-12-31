@@ -3,15 +3,32 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:  # Actions 页可手动触发，便于 [skip ci] 后重新验证
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.9", "3.12", "3.13"]
+        # ubuntu-latest 已指向 Ubuntu 26.04，actions/python-versions 没有该镜像的 Python 3.9 构建
+        # （实测 setup-python 报错：version '3.9' not found for Ubuntu 26.04），故 3.9 改用 ubuntu-24.04
+        exclude:
+          - os: ubuntu-latest
+            python-version: "3.9"
+        include:
+          - os: ubuntu-24.04
+            python-version: "3.9"
+    runs-on: ${{ matrix.os }}
+    env:
+      # Windows runner 的管道默认代码页不是 UTF-8，统一让 Python 标准流按 UTF-8 输出中文提示
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -20,6 +37,7 @@ jobs:
       - name: 校验繁简单字映射表与 opencc-js 同步
         run: node tools/gen_t2s.mjs --check
       - name: 检查 JavaScript 语法
+        shell: bash
         run: |
           for f in src/engine.js extension/background.js extension/content.js extension/popup.js extension/engine.js extension/data.js extension/platforms.js extension/industries.js extension/vendor/opencc-js/t2cn.js; do
             node --check "$f"
@@ -28,13 +46,16 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: 运行 Node 引擎测试
         run: node --test tests/engine.test.mjs
-      - name: 安装浏览器冒烟测试依赖（仅开发期）
+      - name: 安装浏览器冒烟测试依赖（仅开发期，Linux 运行）
+        if: startsWith(matrix.os, 'ubuntu')
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: 运行浏览器冒烟测试（网页版 + 扩展弹窗）
+      - name: 运行浏览器冒烟测试（网页版 + 扩展弹窗，Linux 运行）
+        if: startsWith(matrix.os, 'ubuntu')
         run: npm run test:browser
       - name: 演示命令行检测（含繁体 / 全角归一化、改写稿、平台规则、行业模式与批量检测）
+        shell: bash
         run: |
           python cli/adcheck.py "原价599现价199，全网最低价，7天见效，签约保过！" --rewrite --no-color || true
           python cli/adcheck.py "這款藥妝級配方，7天見效，全網最低價，１００％安全！" --rewrite --no-color
@@ -42,8 +63,11 @@ jobs:
           python cli/adcheck.py "包上名校，押题密卷，保分承诺！" --industry education --no-color
           python cli/adcheck.py --list-platforms
           python cli/adcheck.py --list-industries
-          tmpdir="$(mktemp -d)"
+          tmpdir=".tmp-batch-demo"
+          rm -rf "$tmpdir"
+          mkdir -p "$tmpdir"
           printf '全网第一，包上名校！\n' > "$tmpdir/a.txt"
           printf '今天天气不错，适合散步。\n' > "$tmpdir/b.txt"
           python cli/adcheck.py --batch "$tmpdir" --out-dir "$tmpdir/out" --format md --no-color
           test -f "$tmpdir/out/summary.md" && test -f "$tmpdir/out/a.txt.adcheck.md"
+          rm -rf "$tmpdir"

@@ -36,6 +36,7 @@
 - **误报反馈闭环**：每张命中卡片和词库词条都有「误报反馈」，自动预填词条 ID、词条、命中片段与使用渠道，跳转 GitHub Issue 表单；
 - **浏览器扩展**：网页输入框实时检测（右下角「查」悬浮球显示命中数）、侧边面板查看明细/改写稿、右键检查选中文字、弹窗粘贴检测；
 - **语境豁免**：内置「最高人民法院」「第一时间」「确保本次」「打包过程」等白名单语境，减少误报；
+- **句子级语境识别**：对绝对化用语按所在句子判断语境——他人转述 / 个人叙述（「教练说我是他带过学得最快的学员」）、第一人称体验比较（「这是我用过最好的面霜」）与法规 / 标准 / 禁用词清单引用（「《广告法》规定不得使用“最佳”等用语」）不再误报；营销信号按逗号分句判断（「这款面霜是我用过最好的，敏感肌也能用」仍命中，「教练说我是学得最快的，快来报名！」不再命中）。网页版、扩展、CLI 三端引擎一致，配置与边界见 [docs/sentence-context.md](docs/sentence-context.md)；
 - **重叠消解**：同一位置命中多个词条时，优先展示更长、风险更高的那一个（如「全网最低价」不会再拆出「最低价」）；
 - **词库浏览器**：网页内可按「广告法词库 / 平台规则」切换，按类目浏览、搜索全部 971 条基础规则（832 条广告法 + 139 条平台规则），点击查看替换建议、依据来源、豁免与边界说明；
 - **命令行版**：支持 `text / json / md / csv` 输出、按等级与类目筛选、`--platform` 选择平台、`--industry` 行业模式、`--custom-rules` 自定义词库、`--batch` 批量检测目录/glob、`--fail-on` 退出码、`--rewrite` 改写稿。
@@ -88,7 +89,9 @@ python cli/adcheck.py "這款藥妝級配方，7天見效，全網最低價，�
 
 # 从文件或标准输入读取
 python cli/adcheck.py --file 文案.txt
-type 文案.txt | python cli/adcheck.py          # PowerShell 可用 Get-Content 文案.txt | python cli/adcheck.py
+type 文案.txt | python cli/adcheck.py          # cmd 管道，UTF-8 / GBK 文件均可
+# PowerShell 推荐直接 python cli/adcheck.py --file 文案.txt；要用管道先执行
+# $OutputEncoding = [System.Text.UTF8Encoding]::new()（PowerShell 5.1 默认管道编码是 ASCII，中文会在传入前变成 ?）
 
 # 附自动改写稿（机器建议，需人工复核）
 python cli/adcheck.py --file 文案.txt --rewrite
@@ -135,6 +138,7 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 | --- | --- |
 | `--format text\|json\|md\|csv` | 输出格式，默认 `text`（批量模式支持 CSV 汇总） |
 | `--rewrite` | 在文本输出末尾附自动改写稿（`json` / `md` 始终包含） |
+| `--explain` | 附加诊断解释：列出候选命中、被 `exclude` 语境豁免、被句子语境剔除与被重叠消解的规则（仅 `text` / `json` 可用，不支持 `--format md`；诊断视图，不构成法律结论） |
 | `--min-level low\|medium\|high` | 只检测不低于该等级的规则，默认 `low` |
 | `--category ID` | 只检测指定类目，可重复指定（可选广告法类目或平台类目）；用 `--list-categories` 查看全部 ID |
 | `--industry ID` | 启用行业模式：只检测该行业常用类目 + 行业专项规则；用 `--list-industries` 查看全部 ID |
@@ -153,7 +157,95 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 | `--data PATH` | 使用自定义广告法词库文件 |
 | `--list-categories` / `--version` | 列出类目 / 显示版本 |
 
-退出码：`0` 正常，`1` 触发 `--fail-on`，`2` 参数或输入错误，`3` 词库读取失败。
+退出码：`0` 正常，`1` 触发 `--fail-on`，`2` 参数或输入错误（含 `--file` 不存在或不可读），`3` 词库读取失败。
+
+## 输入编码、文件读取与 CI（2026-12-31 变更）
+
+> 本节对应的改动已随 v0.5.0 发布（其中 2026-12-31 的输入编码与 CI 改动先并入基线，v0.5.0 再叠加行业模式、自定义词库、批量检测与句子级语境识别）。逐项明细见 [docs/change-notes-2026-12-31.md](docs/change-notes-2026-12-31.md)。
+
+### 变更摘要
+
+- **输入按字节解码**：管道 stdin 与 `--file` 不再依赖 `sys.stdin` 的默认编码（中文 Windows 为 cp936），改为读取原始字节后按 UTF-16（带 BOM）→ UTF-8（含 BOM）→ GB18030 顺序解码；`cmd` 管道与 `--file` 读 UTF-8 / GBK / UTF-16 文本均可正常检测。
+- **`--file` 错误明确化**：路径不存在、传入目录或无权限时，stderr 输出 `✗ 找不到输入文件：<路径>` 或 `✗ 无法读取输入文件：<路径>（<原因>）`，退出码 `2`，不再抛出 traceback。
+- **PowerShell 5.1 管道提示**：Windows PowerShell 5.1 默认会在管道中把中文替换成 `?`（见下文「原因」），Python 进程无法还原；检测到疑似被替换的输入时向 stderr 给出操作提示，不再静默漏检。
+- **CI 矩阵**：`ubuntu-latest` / `windows-latest` × Python `3.9` / `3.12` / `3.13`；浏览器冒烟测试仅在 `ubuntu-latest` 运行；新增 `workflow_dispatch` 便于手动触发。
+- **测试**：Python 单元测试 49 → 59 条（stdin / 文件编码 8 条 + `--file` 错误 2 条）。
+
+### 原因
+
+- Python 在 Windows 管道下的 `sys.stdin` 按控制台代码页（中文系统为 cp936/GBK）解码，遇到 UTF-8 字节会乱码并静默漏检；`--file` 固定按 `utf-8-sig` 读取，GBK（记事本 ANSI）或 UTF-16（记事本 Unicode）文件直接报 `UnicodeDecodeError` 并以 traceback 退出。
+- `--file` 读取失败未被捕获，抛出 traceback 且退出码为 1，与「1 仅表示触发 `--fail-on`、2 表示参数或输入错误」的约定冲突。
+- CI 只在 `ubuntu-latest` + Python 3.12 运行，与 README 声明支持的 Python 3.9+ 及主要使用场景 Windows 不一致。
+- **PowerShell 5.1 的管道限制**：Windows PowerShell 5.1（`powershell.exe`，区别于 PowerShell 7 的 `pwsh`）的 `$OutputEncoding` 默认为 ASCII（本机实测 `us-ascii`；PowerShell 7 默认 UTF-8）。执行 `'文案' | python cli/adcheck.py` 时，PowerShell 先按 ASCII 把字符串编码为字节再写入 Python 的 stdin，所有中文与全角字符在进入 Python 之前就变成 `?`（例如 `??????7???`），信息已丢失、无法还原，表现为退出码 0 但「未发现命中词条」。触发条件仅限 PowerShell 5.1 中经管道传入含非 ASCII 字符的文案（包括 `Get-Content 文案.txt | python ...`）；命令行参数 `python cli/adcheck.py "文案"`、`--file`、PowerShell 7、`cmd` 的 `type` 管道与 Linux/macOS 不受影响。
+
+### 使用影响
+
+| 场景 | 改动前 | 改动后 | 建议 |
+| --- | --- | --- | --- |
+| `cmd`：`type utf8.txt \| python cli/adcheck.py` | 乱码、0 命中 | 正常命中 | — |
+| `cmd`：`type ansi.txt \| python cli/adcheck.py`（GBK 文件） | 碰巧可用 | 仍正常 | — |
+| PowerShell 5.1：`Get-Content 文案.txt \| python cli/adcheck.py`（未设置 `$OutputEncoding`） | 静默漏检 | 仍无法还原，但 stderr 出现含 `--file` 与 `$OutputEncoding` 的提示 | 改用 `--file 文案.txt`，或先执行 `$OutputEncoding = [System.Text.UTF8Encoding]::new()` |
+| PowerShell 5.1 / 7：设置 `$OutputEncoding` 后管道 | 乱码（5.1） | 正常命中 | — |
+| `--file` 读取 GBK / UTF-16 文件 | `UnicodeDecodeError` | 正常命中 | — |
+| `--file` 路径不存在 / 传入目录 / 无权限 | traceback，退出码 1 | 一行 `✗ …` 到 stderr，退出码 2，stdout 为空 | 按提示检查路径 |
+| Linux / macOS 管道与 `--file` UTF-8 | 正常 | 不变 | — |
+| `sys.stdin` 不可用（如 `pythonw`） | `AttributeError` | 视为无输入，打印用法并返回 2 | — |
+
+### 验证要点
+
+自动化（本地，任一平台）：
+
+| 步骤 | 预期结果 |
+| --- | --- |
+| `python -m unittest discover -s tests -v` | 全部通过（当次为 59 条，当前全量 96 条） |
+| `python tools/build.py --check` | 校验通过，生成文件已同步 |
+| `node --test tests/engine.test.mjs` | 29 条全部通过 |
+| `node tools/gen_t2s.mjs --check` | `data/t2s.json` 已同步 |
+
+手工场景（示例文案「这款面霜全网最好用，7天见效」，配合 `--no-platform` 只验证广告法词库，应命中「最好」与「7天见效」共 2 处高风险）：
+
+| 验证场景 | 验证步骤 | 预期结果 |
+| --- | --- | --- |
+| cmd 管道 UTF-8 文件 | 把示例文案以 UTF-8 保存为 `文案.txt`，执行 `type 文案.txt \| python cli\adcheck.py --no-color --no-platform` | 输出 `共 2 处 · 高风险 2`，命中「最好」与「7天见效」，无乱码 |
+| cmd 管道 GBK 文件 | 同一文案以 ANSI/GBK 保存，执行上一条命令 | 结果同上 |
+| `--file` 多编码 | `python cli\adcheck.py --file 文案.txt --no-color --no-platform`（UTF-8 / GBK / UTF-16 各一份） | 三种编码结果均为 `共 2 处 · 高风险 2`，无 `UnicodeDecodeError` |
+| `--file -` | `type 文案.txt \| python cli\adcheck.py --file - --no-color --no-platform` | 结果与 `--file 文案.txt` 一致 |
+| PowerShell 5.1 推荐用法 | `python cli\adcheck.py --file 文案.txt --no-color --no-platform` | `共 2 处 · 高风险 2`，无乱码 |
+| PowerShell 5.1 正确管道 | 先执行 `$OutputEncoding = [System.Text.UTF8Encoding]::new()`，再 `'这款面霜全网最好用，7天见效' \| python cli\adcheck.py --format json --no-platform` | JSON 的 `matches` 含 `abs-001`（最好）与 `claim-052`（7天见效） |
+| PowerShell 5.1 默认管道 | 不设置 `$OutputEncoding`，直接 `'这款面霜全网最好用，7天见效' \| python cli\adcheck.py --no-color --no-platform` | 输入已被替换成 `?`，仍无命中，但 stderr 出现含 `--file` 与 `$OutputEncoding` 的提示 |
+| `--file` 路径不存在 | `python cli\adcheck.py --file 不存在的文案.txt` | 退出码 2；stderr `✗ 找不到输入文件：不存在的文案.txt`；无 traceback |
+| `--file` 传入目录 | `python cli\adcheck.py --file .` | 退出码 2；stderr `✗ 无法读取输入文件：.（<系统原因>）`；无 traceback |
+| 退出码回归 | `python cli\adcheck.py "这款面霜全网最好用，7天见效" --no-color --no-platform --fail-on high`；再对无命中文案执行一次 | 前者退出码 1，后者 0 |
+
+> 查看退出码：PowerShell 用 `$LASTEXITCODE`，cmd 用 `echo %errorlevel%`，bash 用 `echo $?`。  
+> CI：`push` / `pull_request` 会触发 6 个 job（Ubuntu × 3.9/3.12/3.13 运行浏览器冒烟测试；Windows × 3.9/3.12/3.13 跳过浏览器步骤）；也可在 Actions 页用 `Run workflow`（`workflow_dispatch`）手动触发。其中 Python 3.9 的 Ubuntu 任务使用 `ubuntu-24.04`：`ubuntu-latest` 已指向 Ubuntu 26.04，`actions/python-versions` 没有该镜像的 3.9 构建（实测 `setup-python` 报 `version '3.9' ... not found for Ubuntu 26.04`）。提交信息含 `[skip ci]` 时不自动运行 CI。
+
+## 诊断与质量保障：`--explain` 与误报评测集（2026-12-31 新增）
+
+> 对应升级计划中的两项 P0（[docs/ad-law-checker-upgrade-plan.md](docs/ad-law-checker-upgrade-plan.md)）；实测结果见 [docs/eval-report-2026-12-31.md](docs/eval-report-2026-12-31.md)，计划文档 Word 版见 [docs/ad-law-checker-upgrade-plan.docx](docs/ad-law-checker-upgrade-plan.docx)。
+
+### `--explain`（诊断视图）
+
+```bash
+python cli/adcheck.py "最高人民法院发布指导意见，全网最低价" --explain --no-platform --no-color
+python cli/adcheck.py "最高人民法院发布指导意见，全网最低价" --explain --format json --no-platform
+```
+
+- 输出候选总数、保留、语境豁免（`exclude`）、句子语境、重叠消解与过滤跳过（等级 / 类目 / 平台）计数，并列出保留与被排除 / 消解的规则、位置、上下文与 `winner`；`dropped` 明细最多 200 条（超出 `summary.truncated=true`）。
+- 不改匹配结果与默认输出；`--format json` 时在顶层增加 `explain` 对象（`schema_version: "1.1"`），字段定义见 [docs/explain-schema.md](docs/explain-schema.md)。
+- `--format md --explain` 不支持，返回退出码 `2`；`--fail-on` 语义不变。仅命令行（Python 引擎）实现，JS 引擎与网页版 / 扩展不在本期范围。
+
+### 误报评测集（`eval/`）
+
+```bash
+python tools/eval_fp.py                     # 输出指标、FP/FN 明细与门禁结果（通过 0 / 未通过 1）
+python tools/eval_fp.py --format json       # 机器可读结果
+python tools/eval_fp.py --update-baseline   # 更新 eval/baseline.json（需在 PR 说明原因）
+```
+
+- 语料：`eval/positives.jsonl`（60 条，覆盖 11 个广告法类目、12 条正则规则、10 个平台 + 全平台通用）、`eval/negatives.jsonl`（68 条）、`eval/edge_cases.jsonl`（24 条：`exclude` 豁免、平台差异、繁简 / 全角、`--no-normalize` 对照），字段与标注规范见 [eval/README.md](eval/README.md)。
+- 指标：`fp_count / fp_rate / fn_count / recall / fp_by_rule`；门禁为「不劣于基线」（`fp_count ≤ baseline.fp_count` 且 `recall ≥ baseline.recall`），随 `tests/test_eval_gate.py` 在 `unittest discover` 中自动运行。
+- 当前结果：修复 5 条误报（`abs-078` 封神、`med-001` 治愈、`med-053` 灭菌、`med-065` 无痛、`abs-186` 100% 材质标注）后 `fp_count` 6 → 1；句子级语境识别再消除残余的 `neg-007`（`abs-040` 最快），并新增 `neg-063`～`neg-068`（法规 / 清单引用、第一人称体验、逗号分句）与反例正样本 `pos-056`～`pos-060` 防止过度剔除。当前 `fp_count` 0、`fp_rate` 0.00%、`recall` 100%。
 
 ## 繁简与全角归一化（v0.4.0）
 
@@ -320,6 +412,21 @@ jobs:
 
 如果你发现新的误报，欢迎用命中卡片上的「误报反馈」提交 Issue，或按 [CONTRIBUTING.md](CONTRIBUTING.md) 提交 PR 补充 `exclude` 正则。
 
+### 句子级语境识别（`context` 字段）
+
+`exclude` 只能看命中前后约 10 个字符，处理不了「整句都不是广告」的情况。`data/words.json` 的 `context` 配置在 `exclude` 之后、重叠消解之前做一层句子级判断，**只作用于 `absolute`（绝对化用语）类目**：
+
+| 信号 | 判定条件（须同时满足） | 示例（不再命中） |
+| --- | --- | --- |
+| `narrative` 个人叙述 / 他人转述 | 句子含第一人称「我 / 俺 / 本人」；含他人主语 + 说 / 夸 / 称 / 认为 / 觉得 / 评价 / 讲；命中词前是「得」或「的 + 至多 3 字」 | 「教练说我是他带过学得最快的学员。」 |
+| `experience` 第一人称体验比较 | 句子含第一人称「我 / 俺 / 本人」；命中词前是「我 + 至多 4 字 + 见过 / 用过 / 吃过 / 喝过 / 去过 / 看过 / 听过 / 试过 / 遇到 / 认识 / 听说 / 买过 / 住过 / 亲测 / 实测 + 至多 4 字」 | 「这是我用过最好的面霜」「这家店的服务是我见过最好的，下次还来。」 |
+| `citation` 法规 / 标准 / 禁用词清单引用 | 句子含广告法 / 国家标准 / 禁用词等标记；命中词紧跟「不得 / 禁止 / 禁用」等（8 字内）、引号内，或「清单 / 包括 / 例如」等列举词（12 字内） | 「《广告法》第九条规定，广告不得使用“国家级”“最高级”“最佳”等用语。」 |
+
+- **防误剔（guard，按逗号分句判断）**：命中词所在分句（按中英文逗号切分）出现营销信号（推荐 / 购买 / 报名 / 这款 / 我们 / 本店 / 快来 / 保证 / 承诺 等）时不剔除，所以「这款面霜是我用过最好的，敏感肌也能用」「我推荐你用最好的面霜」「我们家用过最好的面霜」仍会命中；营销信号在**另一分句**时不再阻止剔除，所以「教练说我是学得最快的，快来报名！」「闺蜜说我的皮肤最好，全靠这款精华」不再命中。
+- **明确不剔除**：「我敢说这是全网最低价」（自称，无体验动词）、「我朋友说面霜最好用」（转述但命中词前无「得 / 的」补语）、「朋友用过最好的面霜」（非第一人称）、提及标准但仍是宣称（「本产品符合国家标准，是行业最好的选择」）。
+- **实现**：句子按 `。！？!?；;` 与换行切分，分句按 `，,` 切分（句级标记看整句，guard 与位置条件看分句）；Python（`cli/adcheck.py`）与 JS（`src/engine.js`）实现同一套逻辑；`--explain` 的 `summary.dropped_context` 与 `reason=context` 可查看被剔除的规则、信号与整句。配置结构与扩展方式见 [docs/sentence-context.md](docs/sentence-context.md)。
+- 另外，`abs-180`「绝对」新增 `exclude: 绝对化`，避免「绝对化用语」这一元术语被当作绝对化宣称。
+
 ## 数据来源与法律依据
 
 每条广告法规则通过类目的 `source_ids` 关联到 `meta.sources` 中的结构化来源（含发布机关、发布日期、施行/实施日期、官方链接与要点说明）。当前共 **11 项**（广告法）；平台规则另有 **33 项**平台官方来源，见 `data/platforms.json` 的 `sources`，每条平台规则通过 `source_ids` 引用：
@@ -354,8 +461,9 @@ jobs:
 python tools/build.py                        # 校验词库并同步 index.html 与 extension/（含内嵌 opencc-js、vendor 副本、industries.js 与许可证）
 python tools/build.py --check                # 只校验 + 检查同步（CI 用）
 node tools/gen_t2s.mjs --check               # 检查 data/t2s.json 与 opencc-js 生成结果是否同步（CI 用）
-python -m unittest discover -s tests -v      # 运行 64 个 Python 单元测试
-node --test tests/engine.test.mjs            # 运行 30 个 Node 引擎测试
+python -m unittest discover -s tests -v      # 运行 111 个 Python 单元测试（含 --explain、句子语境、评测集门禁与 v0.5 行业/自定义/批量）
+python tools/eval_fp.py                      # 运行误报评测集（指标 / FP 明细 / 门禁）
+node --test tests/engine.test.mjs            # 运行 33 个 Node 引擎测试
 npm ci && npm run test:browser               # 浏览器冒烟测试（Playwright 仅开发依赖，需先 npx playwright install chromium 或本机 Edge/Chrome）
 ```
 
@@ -365,7 +473,7 @@ npm ci && npm run test:browser               # 浏览器冒烟测试（Playwrigh
 
 见 [CHANGELOG.md](CHANGELOG.md)。
 
-- **v0.5.0**：行业模式（9 个行业、49 条专项规则）、自定义词库（竖线行 / CSV / TSV / JSON，网页版 + 扩展弹窗 + CLI，始终生效）、批量检测（网页版多文件汇总 + CLI `--batch/--out-dir/--extensions/--format csv` + docx/xlsx 读取）、GitHub Action（`action.yml` + Step Summary + artifact）、扩展自定义词库同步到当前标签页。
+- **v0.5.0**：行业模式（9 个行业、49 条专项规则）、自定义词库（竖线行 / CSV / TSV / JSON，网页版 + 扩展弹窗 + CLI，始终生效）、批量检测（网页版多文件汇总 + CLI `--batch/--out-dir/--extensions/--format csv` + docx/xlsx 读取）、GitHub Action（`action.yml` + Step Summary + artifact）、扩展自定义词库同步到当前标签页；句子级语境识别（`data/context`）按句剔除他人转述 / 个人叙述、第一人称体验比较与法规 / 清单引用中的绝对化用语，营销信号 guard 按逗号分句防误剔；`--explain` 升至 schema 1.1（`dropped_context` / `reason=context`）；评测集 `fp_count` 1 → 0、`recall` 100%；`abs-180` 补充 `exclude: 绝对化`。
 - **v0.4.0**：文本归一化——引入并内置 `opencc-js`（MIT / Apache-2.0）做繁体、异体字转简体，配套全角字母数字/符号转半角（保留中文全角标点）；网页版、扩展、CLI 三端统一；命中位置映射回原文，改写捕获组按归一化文本展开；新增 `THIRD_PARTY_NOTICES.md`、`data/t2s.json`、`tools/gen_t2s.mjs`、`--no-normalize` 与 Playwright 浏览器冒烟测试。
 - **v0.3.0**：多平台规则包（10 个平台、139 条平台规则、33 项平台来源）；网页版/扩展/CLI 平台选择与平台报告；扩展站点自动识别。
 - **v0.2.0**：浏览器扩展；结构化证据链与误报反馈闭环；481 条替换建议、自动改写稿、Markdown 审稿报告。

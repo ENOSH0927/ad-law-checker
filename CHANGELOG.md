@@ -20,14 +20,24 @@
 - **GitHub Action（`action.yml`）**：
   - 复合 Action，输入 `paths`（文件/目录/glob，多行）、`format`、`out-dir`、`platform`、`industry`、`custom-rules`、`extensions`、`min-level`、`fail-on`、`write-summary`、`artifact-name`、`python-version`；自动把 Markdown 汇总写入 GitHub Step Summary，并按需上传报告 artifact。
   - 新增 `examples/copy-check.yml` 与 `examples/workflow-dispatch.yml` 示例工作流；`fail-on: high` 时命中高风险会使任务失败，便于 PR 门禁。
-- **构建与同步**：`tools/build.py` 新增 `data/industries.json` 校验（版本、数量、类目、专项规则字段、来源、正则与词条去重）与 `/* @adcheck-industries:start */…/* @adcheck-industries:end */` 注入块，同步生成 `extension/industries.js`，并更新 manifest 内容脚本顺序为 `vendor/opencc-js/t2cn.js → engine.js → data.js → platforms.js → industries.js → content.js`。
-- **测试与 CI**：Python 测试增至 **64 条**（行业数据校验、行业模式类目过滤、自定义词库竖线/CSV/JSON/错误、批量检测与输出目录、docx/xlsx 读取、Action 文件与版本文档一致性）；Node 测试增至 **30 条**（行业模式、自定义解析、自定义优先级与报告）；浏览器冒烟测试扩展到行业模式、自定义词库、批量检测与下载汇总、扩展弹窗自定义词库。
+- **句子级语境识别（`data/words.json` → `context`）**：对 `absolute`（绝对化用语）类目按所在句子判断语境，在 `exclude` 之后、重叠消解之前剔除三类非广告语境——
+  - `narrative`（个人叙述 / 他人转述）：第一人称 + 他人主语 + 说 / 夸 / 称 / 认为 / 觉得 / 评价 / 讲 + 命中词前为「得」或「的 + 至多 3 字」，如「教练说我是他带过学得最快的学员」不再命中 `abs-040 最快`；
+  - `experience`（第一人称体验比较）：第一人称 + 见过 / 用过 / 吃过 / 喝过 / 去过 / 看过 / 听过 / 试过 / 遇到 / 认识 / 听说 / 买过 / 住过 / 亲测 / 实测 + 命中词，如「这是我用过最好的面霜」「这家店的服务是我见过最好的，下次还来。」不再命中；
+  - `citation`（法规 / 标准 / 禁用词清单引用）：句子含广告法 / 国家标准 / 禁用词等标记，且命中词紧跟「不得 / 禁止 / 禁用」等（8 字内）、引号内或列举词后（12 字内），如「《广告法》第九条规定，广告不得使用“国家级”“最高级”“最佳”等用语」不再命中；
+  - `guard`（推荐 / 购买 / 报名 / 这款 / 我们 / 本店 / 快来 / 保证 / 承诺 等营销信号）按命中所在**逗号分句**判断：同分句命中时不剔除（「这款面霜是我用过最好的，敏感肌也能用」「我推荐你用最好的面霜」「我们家用过最好的面霜」仍命中）；营销信号在另一分句时不再阻止剔除（「教练说我是学得最快的，快来报名！」「闺蜜说我的皮肤最好，全靠这款精华」不再命中）；「我敢说这是全网最低价」「我朋友说面霜最好用」「朋友用过最好的面霜」等反例仍命中。
+  - `cli/adcheck.py` 与 `src/engine.js` 同步实现（句子按 `。！？!?；;` 与换行切分、分句按 `，,` 切分、按句缓存、`near_before` 仅匹配候选前 32 字）；`tools/build.py` 新增 `validate_context` 校验；新增 [docs/sentence-context.md](docs/sentence-context.md)。
+- **`--explain` schema 1.1**：`summary` 新增 `dropped_context`，`dropped[]` 新增 `reason: "context"` 及 `signal` / `signal_label` / `sentence` / `sentence_start` / `sentence_end`；文本输出新增「句子语境」计数与「句子语境·标签」条目；CLI `--explain` 与 v0.5 的行业模式、自定义词库同时可用。
+- **误报评测集（`eval/`）**：`eval/negatives.jsonl` 新增 `neg-063`～`neg-068`（法规 / 清单引用、第一人称体验、逗号分句），`eval/positives.jsonl` 新增 `pos-056`～`pos-060` 反例（自称、同分句营销信号、无补语转述、非第一人称、标准引用后转折等），`neg-007` 由已知残余误报转为已修复；`fp_count` 1 → 0、`fp_rate` 0.00%、`recall` 100%，并新增 `tools/eval_fp.py` 与 `tests/test_eval_gate.py` 门禁测试。
+- **构建与同步**：`tools/build.py` 新增 `data/industries.json` 校验（版本、数量、类目、专项规则字段、来源、正则与词条去重）与 `/* @adcheck-industries:start */…/* @adcheck-industries:end */` 注入块，同步生成 `extension/industries.js`，并更新 manifest 内容脚本顺序为 `vendor/opencc-js/t2cn.js → engine.js → data.js → platforms.js → industries.js → content.js`；同时保留 `validate_context` 校验。
+- **测试与 CI**：Python 测试增至 **111 条**（行业数据校验、行业模式类目过滤、自定义词库竖线/CSV/JSON/错误、批量检测与输出目录、docx/xlsx 读取、Action 文件与版本文档一致性，以及 `--explain`、句子语境与评测集门禁）；Node 测试增至 **33 条**（行业模式、自定义解析、自定义优先级与报告、句子级语境识别）；浏览器冒烟测试扩展到行业模式、自定义词库、批量检测与下载汇总、扩展弹窗自定义词库；CI 扩展为 Ubuntu/Windows × Python 3.9/3.12/3.13 矩阵，并新增行业与批量检测演示。
+- **升级计划文档**：新增 [docs/ad-law-checker-upgrade-plan.md](docs/ad-law-checker-upgrade-plan.md)（及 `.docx`）、[docs/explain-schema.md](docs/explain-schema.md)、[docs/eval-report-2026-12-31.md](docs/eval-report-2026-12-31.md) 等设计与评测记录。
 
 ### 变更
 
 - 版本升至 `0.5.0`（`data/words.json`、`data/platforms.json`、`data/industries.json`、`package.json`、`package-lock.json`、`extension/manifest.json`、`extension/popup.html` 同步）。
 - 扩展弹窗与内容脚本接入行业模式与自定义词库；复制/下载的报告包含行业模式与自定义规则数量。
 - CLI `--version` 与 `--list-industries` 展示 9 个行业模式及专项规则数量。
+- `abs-180`「绝对」新增 `exclude: 绝对化`，避免「绝对化用语」这一元术语被当作绝对化宣称。
 - 文档（README / extension/README / CONTRIBUTING）与 CI 工作流同步更新，CI 演示新增 `--list-industries`、批量检测与 GitHub Action 文件存在性检查。
 
 ### 兼容性

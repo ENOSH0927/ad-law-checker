@@ -321,6 +321,100 @@
     });
     var customCompiled = customRules.map(compileRule);
 
+    // ---------- 句子级语境识别（可选：data.context，与 cli/adcheck.py 保持一致） ----------
+    var contextCfg = null;
+    if (data.context && Array.isArray(data.context.signals) && data.context.signals.length) {
+      var ctxCats = {};
+      (data.context.categories || []).forEach(function (c) { ctxCats[c] = true; });
+      contextCfg = {
+        cats: ctxCats,
+        guardRe: data.context.guard ? new RegExp(data.context.guard, 'i') : null,
+        signals: data.context.signals.map(function (s) {
+          return {
+            id: s.id,
+            label: s.label || s.id,
+            all: (s.sentence_all || []).map(function (p) { return new RegExp(p, 'i'); }),
+            any: (s.sentence_any || []).map(function (p) { return new RegExp(p, 'i'); }),
+            before: s.near_before ? new RegExp(s.near_before, 'i') : null
+          };
+        })
+      };
+    }
+    var SENTENCE_DELIMS = '。！？!?；;\n\r';
+    var CLAUSE_DELIMS = '，,'; // guard 与 near_before 以逗号分句为界（句级标记仍看整句）
+    var CONTEXT_PREFIX_WINDOW = 32; // near_before 只匹配候选之前至多 32 个字符（不跨分句）
+
+    // 按句末标点 / 换行切分文本，返回各句 [start, end]（标点归入前一句，覆盖全文）
+    function sentenceSpans(text) {
+      var spans = [], start = 0, i;
+      for (i = 0; i < text.length; i++) {
+        if (SENTENCE_DELIMS.indexOf(text.charAt(i)) !== -1) { spans.push([start, i + 1]); start = i + 1; }
+      }
+      if (start < text.length) spans.push([start, text.length]);
+      return spans;
+    }
+
+    // 把句子 [sStart, sEnd) 按中英文逗号切分为分句，返回各分句 [start, end]（不含逗号本身）
+    function clauseSpans(text, sStart, sEnd) {
+      var spans = [], start = sStart, i;
+      for (i = sStart; i < sEnd; i++) {
+        if (CLAUSE_DELIMS.indexOf(text.charAt(i)) !== -1) { spans.push([start, i]); start = i + 1; }
+      }
+      spans.push([start, sEnd]);
+      return spans;
+    }
+
+    function sentenceBounds(spans, pos) {
+      var lo = 0, hi = spans.length - 1, ans = 0;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (spans[mid][0] <= pos) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
+      }
+      return spans[ans];
+    }
+
+    // 按句子缓存：返回句子级条件满足的信号数组与该句的逗号分句列表（不含 guard 判断）
+    function contextSentence(scanText, sStart, sEnd, cache) {
+      var key = sStart + ':' + sEnd;
+      if (Object.prototype.hasOwnProperty.call(cache, key)) return cache[key];
+      var sentence = scanText.slice(sStart, sEnd);
+      var matched = [];
+      for (var si = 0; si < contextCfg.signals.length; si++) {
+        var sig = contextCfg.signals[si], ok = true, k;
+        for (k = 0; k < sig.all.length; k++) {
+          if (!sig.all[k].test(sentence)) { ok = false; break; }
+        }
+        if (!ok) continue;
+        if (sig.any.length) {
+          var anyHit = false;
+          for (k = 0; k < sig.any.length; k++) {
+            if (sig.any[k].test(sentence)) { anyHit = true; break; }
+          }
+          if (!anyHit) continue;
+        }
+        matched.push(sig);
+      }
+      var entry = { signals: matched, clauses: clauseSpans(scanText, sStart, sEnd) };
+      cache[key] = entry;
+      return entry;
+    }
+
+    function contextSignal(rule, scanText, start, spans, cache) {
+      if (!contextCfg || !contextCfg.cats[rule.category]) return null;
+      var b = sentenceBounds(spans, start);
+      var entry = contextSentence(scanText, b[0], b[1], cache);
+      if (!entry.signals.length) return null;
+      var c = sentenceBounds(entry.clauses, start);
+      if (contextCfg.guardRe && contextCfg.guardRe.test(scanText.slice(c[0], c[1]))) return null;
+      var prefix = scanText.slice(Math.max(c[0], start - CONTEXT_PREFIX_WINDOW), start);
+      for (var si = 0; si < entry.signals.length; si++) {
+        var sig = entry.signals[si];
+        if (sig.before && !sig.before.test(prefix)) continue;
+        return sig;
+      }
+      return null;
+    }
+
     // 全角字母 / 数字 / 常见符号 → 半角；保留中文全角标点（，。！？：；（）等），避免改变正则规则的排除语境
     var FULLWIDTH_MAP = {
       '\uFF05': '%', '\uFF0B': '+', '\uFF0D': '-', '\uFF0E': '.', '\uFF0F': '/',
@@ -444,7 +538,9 @@
         }
       }
 
-      // 排除语境白名单（如“最高人民法院”“第一时间”）
+      // 排除语境白名单（如“最高人民法院”“第一时间”）与句子级语境识别（data.context）
+      var ctxSpans = contextCfg ? sentenceSpans(scanText) : null;
+      var ctxCache = {};
       var kept = [];
       for (i = 0; i < candidates.length; i++) {
         var cand = candidates[i];
@@ -452,6 +548,7 @@
           var ctx = scanText.slice(Math.max(0, cand.start - 10), Math.min(scanText.length, cand.end + 12));
           if (cand.excludeRe.test(ctx)) continue;
         }
+        if (ctxSpans && contextSignal(cand.rule, scanText, cand.start, ctxSpans, ctxCache)) continue;
         kept.push(cand);
       }
 

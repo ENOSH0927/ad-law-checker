@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "words.json"
@@ -862,6 +863,400 @@ class ActionAndDocsTest(unittest.TestCase):
         html = HTML_PATH.read_text(encoding="utf-8")
         for marker in ("industry-chips", "custom-input", "btn-custom-apply", "batch-files", "batch-result", "parseCustomRules", "renderIndustryBar", "renderBatch"):
             self.assertIn(marker, html)
+
+
+class StdinEncodingTest(unittest.TestCase):
+    """Windows stdin / 文件编码回归（P0 第 1 条）：不依赖 sys.stdin 的默认 locale 编码。"""
+
+    def run_cli(
+        self,
+        argv: list[str],
+        stdin: object | None = None,
+        stderr: io.StringIO | None = None,
+    ) -> tuple[int, str]:
+        buf = io.StringIO()
+        err = stderr if stderr is not None else io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            if stdin is not None:
+                with mock.patch.object(adcheck.sys, "stdin", stdin):
+                    code = adcheck.main(argv)
+            else:
+                code = adcheck.main(argv)
+        return code, buf.getvalue()
+
+    def test_stdin_utf8_bytes_under_cp936_locale(self) -> None:
+        # 模拟中文 Windows：sys.stdin 默认按 cp936 解码，但管道里实际是 UTF-8 字节（cmd type / PowerShell 7）
+        raw = "这款面霜全网最好用，7天见效".encode("utf-8")
+        stdin = io.TextIOWrapper(io.BytesIO(raw), encoding="cp936")
+        code, out = self.run_cli(["--format", "json", "--no-platform"], stdin=stdin)
+        self.assertEqual(code, 0)
+        rule_ids = {m["rule_id"] for m in json.loads(out)["matches"]}
+        self.assertIn("abs-001", rule_ids)  # 最好
+        self.assertIn("claim-052", rule_ids)  # 7天见效（正则规则）
+
+    def test_file_dash_reads_stdin_bytes(self) -> None:
+        stdin = io.TextIOWrapper(io.BytesIO("全网最低价".encode("utf-8")), encoding="cp936")
+        code, out = self.run_cli(["--file", "-", "--no-color", "--no-platform"], stdin=stdin)
+        self.assertEqual(code, 0)
+        self.assertIn("全网最低价", out)
+        self.assertIn("共 1 处", out)
+
+    def test_stdin_gbk_bytes_fallback(self) -> None:
+        # cmd 管道 GBK 文件（Windows 记事本 ANSI）：UTF-8 解码失败后回退 GB18030
+        stdin = io.TextIOWrapper(io.BytesIO("全网最低价".encode("gb18030")), encoding="utf-8")
+        code, out = self.run_cli(["--no-color", "--no-platform"], stdin=stdin)
+        self.assertEqual(code, 0)
+        self.assertIn("全网最低价", out)
+
+    def test_stdin_utf8_bom_is_stripped(self) -> None:
+        raw = b"\xef\xbb\xbf" + "全网最低价".encode("utf-8")
+        stdin = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8")
+        code, out = self.run_cli(["--no-color", "--no-platform"], stdin=stdin)
+        self.assertEqual(code, 0)
+        self.assertNotIn("\ufeff", out)
+        self.assertIn("全网最低价", out)
+
+    def test_stdin_text_stream_without_buffer(self) -> None:
+        # 兼容测试替身等只有 read()、没有 .buffer 的文本流
+        code, out = self.run_cli(["--no-color", "--no-platform"], stdin=io.StringIO("全网最低价"))
+        self.assertEqual(code, 0)
+        self.assertIn("全网最低价", out)
+
+    def test_stdin_none_behaves_like_no_input(self) -> None:
+        # 无标准输入的运行环境（如 pythonw / 部分 CI 服务）不应抛 AttributeError
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            with mock.patch.object(adcheck.sys, "stdin", None):
+                code = adcheck.main(["--no-color"])
+        self.assertEqual(code, 2)
+        self.assertIn("usage", buf.getvalue().lower())
+
+    def test_powershell_ascii_mangled_stdin_warns(self) -> None:
+        # PowerShell 5.1 默认管道编码是 ASCII，中文在进入 Python 前已变成 '?'，只能给出可操作提示
+        stdin = io.TextIOWrapper(io.BytesIO(b"??????7???"), encoding="ascii")
+        err = io.StringIO()
+        code, out = self.run_cli(["--no-color", "--no-platform"], stdin=stdin, stderr=err)
+        self.assertEqual(code, 0)
+        self.assertIn("未发现", out)
+        self.assertIn("$OutputEncoding", err.getvalue())
+        self.assertIn("--file", err.getvalue())
+
+    def test_file_gbk_utf16_utf8_encodings(self) -> None:
+        text = "这款面霜全网最好用，7天见效"
+        cases = (
+            ("gbk.txt", text.encode("gb18030")),
+            ("utf16.txt", text.encode("utf-16")),
+            ("utf8.txt", text.encode("utf-8-sig")),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, data in cases:
+                path = Path(tmp) / name
+                path.write_bytes(data)
+                code, out = self.run_cli(["--file", str(path), "--no-color", "--no-platform"])
+                self.assertEqual(code, 0, name)
+                self.assertIn("最好", out, name)
+                self.assertIn("7天见效", out, name)
+
+
+class InputFileErrorTest(unittest.TestCase):
+    """--file 路径不存在 / 不可读：退出码 2 + 明确 stderr 提示，不抛 traceback。"""
+
+    def run_cli(self, argv: list[str]) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = adcheck.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_missing_file_reports_clear_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "不存在的文案.txt"
+            code, out, err = self.run_cli(["--file", str(missing), "--no-color"])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn(f"✗ 找不到输入文件：{missing}", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_directory_as_file_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, err = self.run_cli(["--file", tmp, "--no-color"])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn(f"✗ 无法读取输入文件：{tmp}", err)
+        self.assertNotIn("Traceback", err)
+
+
+class ExplainTest(unittest.TestCase):
+    """--explain 诊断视图（P0 升级项 A）。"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.engine = adcheck.Engine(DATA, PDATA)
+
+    def run_cli(self, argv: list[str], stderr: io.StringIO | None = None) -> tuple[int, str]:
+        buf = io.StringIO()
+        err = stderr if stderr is not None else io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            code = adcheck.main(argv)
+        return code, buf.getvalue()
+
+    def test_default_output_unchanged(self) -> None:
+        code, out = self.run_cli(["全网最低价", "--format", "json", "--no-platform"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("explain", json.loads(out))
+        code, out = self.run_cli(["全网最低价", "--no-color", "--no-platform"])
+        self.assertNotIn("解释（--explain", out)
+
+    def test_explain_exclude(self) -> None:
+        ex = self.engine.explain("最高人民法院发布指导意见", platforms=[])
+        self.assertEqual(ex["schema_version"], "1.1")
+        self.assertEqual(ex["summary"]["kept"], 0)
+        self.assertEqual(ex["summary"]["dropped_exclude"], 1)
+        item = ex["dropped"][0]
+        self.assertEqual(item["rule_id"], "abs-173")
+        self.assertEqual(item["reason"], "exclude")
+        self.assertEqual(item["text"], "最高")
+        self.assertEqual(item["scope"], "national")
+        self.assertIn("最高人民法院", item["context"])
+        self.assertEqual(item["context_start"], 0)
+        self.assertIn("人民法院", item["exclude_pattern"])
+
+    def test_explain_overlap(self) -> None:
+        ex = self.engine.explain("全网最低价", platforms=[])
+        self.assertEqual([k["rule_id"] for k in ex["kept"]], ["abs-154"])
+        overlaps = {d["rule_id"]: d for d in ex["dropped"] if d["reason"] == "overlap"}
+        self.assertIn("abs-009", overlaps)
+        self.assertEqual(overlaps["abs-009"]["winner"], "abs-154")
+        self.assertEqual((overlaps["abs-009"]["start"], overlaps["abs-009"]["end"]), (2, 5))
+
+    def test_explain_platform_scope(self) -> None:
+        text = "姐妹们看我主页，加我微信领福利"
+        ex = self.engine.explain(text, platforms=["xiaohongshu"])
+        self.assertEqual(ex["summary"]["kept"], len(ex["kept"]))
+        kept_ids = {k["rule_id"]: k["scope"] for k in ex["kept"]}
+        self.assertEqual(kept_ids.get("xhs-001"), "platform")
+        only_nat = self.engine.explain(text, platforms=[])
+        self.assertTrue(all(k["scope"] == "national" for k in only_nat["kept"]))
+
+    def test_explain_skipped_by_level(self) -> None:
+        ex = self.engine.explain("原价599现价199", min_level="high", platforms=[])
+        self.assertEqual(ex["summary"]["kept"], 0)
+        self.assertEqual(ex["summary"]["candidates"], 0)
+        self.assertGreater(ex["summary"]["skipped"]["level"], 0)
+        ex2 = self.engine.explain("原价599现价199", platforms=[])
+        self.assertGreaterEqual(ex2["summary"]["candidates"], 1)
+
+    def test_explain_skipped_by_category(self) -> None:
+        ex = self.engine.explain("全网最低价", categories=["beauty"], platforms=[])
+        self.assertGreater(ex["summary"]["skipped"]["category"], 0)
+        self.assertEqual(ex["summary"]["kept"], 0)
+
+    def test_explain_normalized_positions(self) -> None:
+        ex = self.engine.explain("全網最低價", platforms=[])
+        self.assertEqual(len(ex["kept"]), 1)
+        item = ex["kept"][0]
+        self.assertEqual(item["rule_id"], "abs-154")
+        self.assertEqual(item["text"], "全網最低價")
+        self.assertEqual((item["start"], item["end"]), (0, 5))
+
+    def test_explain_cli_json_and_text(self) -> None:
+        code, out = self.run_cli(["最高人民法院发布指导意见，全网最低价", "--explain", "--format", "json", "--no-platform"])
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertEqual(payload["explain"]["schema_version"], "1.1")
+        self.assertEqual(payload["explain"]["summary"]["kept"], 1)
+        self.assertEqual(set(payload["explain"]["summary"]["skipped"]), {"level", "category", "platform"})
+        self.assertEqual(payload["explain"]["kept"][0]["rule_id"], "abs-154")
+        code, out = self.run_cli(["最高人民法院发布指导意见", "--explain", "--no-color", "--no-platform"])
+        self.assertEqual(code, 0)
+        self.assertIn("解释（--explain", out)
+        self.assertIn("语境豁免", out)
+        self.assertIn("abs-173", out)
+
+    def test_explain_md_rejected(self) -> None:
+        err = io.StringIO()
+        code, out = self.run_cli(["全网最低价", "--explain", "--format", "md"], stderr=err)
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("--explain", err.getvalue())
+        self.assertIn("md", err.getvalue())
+
+    def test_explain_fail_on_unchanged(self) -> None:
+        code, _ = self.run_cli(["全网最低价", "--explain", "--fail-on", "high", "--no-color"])
+        self.assertEqual(code, 1)
+        code, _ = self.run_cli(["今天天气不错", "--explain", "--fail-on", "high", "--no-color"])
+        self.assertEqual(code, 0)
+
+    def test_explain_truncated_limit(self) -> None:
+        with mock.patch.object(adcheck, "EXPLAIN_LIMIT", 2):
+            ex = self.engine.explain("最高人民法院，最高气温，第一时间", platforms=[])
+        self.assertTrue(ex["summary"]["truncated"])
+        self.assertEqual(len(ex["dropped"]), 2)
+        self.assertEqual(ex["summary"]["dropped_exclude"], 3)
+
+    def test_explain_matches_default_results(self) -> None:
+        text = "全网最低价，7天见效，签约保过"
+        ex = self.engine.explain(text, platforms=[])
+        ms = self.engine.find_matches(text)
+        self.assertEqual(
+            [(k["rule_id"], k["start"], k["end"]) for k in ex["kept"]],
+            [(m["rule"]["id"], m["start"], m["end"]) for m in ms],
+        )
+
+
+class SentenceContextTest(unittest.TestCase):
+    """句子级语境识别（data.context）：叙述 / 引用类绝对化用语剔除与反例保护。"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.engine = adcheck.Engine(DATA, PDATA)
+
+    def ids(self, text: str) -> list[str]:
+        return [m["rule"]["id"] for m in self.engine.find_matches(text)]
+
+    def test_narrative_reported_superlative_is_dropped(self) -> None:
+        text = "我最近在学游泳，教练说我是他带过学得最快的学员。"
+        self.assertEqual(self.ids(text), [])
+        ex = self.engine.explain(text, platforms=[])
+        self.assertEqual(ex["summary"]["kept"], 0)
+        self.assertEqual(ex["summary"]["dropped_context"], 1)
+        item = ex["dropped"][0]
+        self.assertEqual(item["rule_id"], "abs-040")
+        self.assertEqual(item["reason"], "context")
+        self.assertEqual(item["signal"], "narrative")
+        self.assertEqual(item["signal_label"], "个人叙述 / 他人转述")
+        self.assertEqual(item["text"], "最快")
+        self.assertEqual((item["start"], item["end"]), (18, 20))
+        self.assertEqual(item["sentence"], text)
+        self.assertEqual((item["sentence_start"], item["sentence_end"]), (0, len(text)))
+
+    def test_narrative_variants(self) -> None:
+        for text in ("妈妈说我做的饭最好吃。", "老师夸我字写得最好。", "医生说我恢复得最好。"):
+            self.assertEqual(self.ids(text), [], text)
+
+    def test_narrative_keeps_non_narrative_first_person(self) -> None:
+        # 「我敢说」是自称而非他人转述；「我朋友说面霜最好用」缺少「得 / 的」补语
+        self.assertEqual(self.ids("我敢说这是全网最低价"), ["abs-154"])
+        self.assertEqual(self.ids("我朋友说面霜最好用"), ["abs-001"])
+
+    def test_experience_context_drops_first_person_comparison(self) -> None:
+        for text in ("这是我用过最好的面霜", "这家店的服务是我见过最好的，下次还来。", "妈妈做的菜是我吃过最好吃的。"):
+            self.assertEqual(self.ids(text), [], text)
+        ex = self.engine.explain("这是我用过最好的面霜", platforms=[])
+        self.assertEqual(ex["summary"]["dropped_context"], 1)
+        item = ex["dropped"][0]
+        self.assertEqual((item["rule_id"], item["signal"], item["signal_label"]), ("abs-001", "experience", "第一人称体验比较"))
+        # 反例：非第一人称 / 商家口吻 / 同分句营销信号
+        self.assertEqual(self.ids("我们家用过最好的面霜"), ["abs-001"])
+        self.assertEqual(self.ids("朋友用过最好的面霜"), ["abs-001"])
+        self.assertEqual(self.ids("我推荐你用最好的面霜"), ["abs-001"])
+
+    def test_comma_clause_guard_only_checks_match_clause(self) -> None:
+        # 营销信号在另一分句时不再阻止剔除（按逗号分句判定）
+        self.assertEqual(self.ids("教练说我是学得最快的，快来报名！"), [])
+        self.assertEqual(self.ids("闺蜜说我的皮肤最好，全靠这款精华"), [])
+        ex = self.engine.explain("教练说我是学得最快的，快来报名！", platforms=[])
+        self.assertEqual(ex["dropped"][0]["signal"], "narrative")
+        self.assertEqual(ex["dropped"][0]["sentence"], "教练说我是学得最快的，快来报名！")
+        # 营销信号与命中同分句时仍不剔除
+        self.assertEqual(self.ids("这款面霜是我用过最好的，敏感肌也能用"), ["abs-001"])
+
+    def test_citation_law_quote_is_dropped(self) -> None:
+        text = "《广告法》第九条规定，广告不得使用“国家级”“最高级”“最佳”等用语。"
+        self.assertEqual(self.ids(text), [])
+        ex = self.engine.explain(text, platforms=[])
+        self.assertEqual(ex["summary"]["dropped_context"], 4)
+        self.assertEqual({d["signal"] for d in ex["dropped"]}, {"citation"})
+        self.assertEqual({d["rule_id"] for d in ex["dropped"]}, {"abs-062", "abs-012", "abs-002", "abs-173"})
+        self.assertTrue(all(d["reason"] == "context" and d["sentence"] == text for d in ex["dropped"]))
+
+    def test_citation_list_and_meta_term(self) -> None:
+        # 「绝对化用语」里的「绝对」由 abs-180 的 exclude 豁免，其余由 citation 剔除
+        self.assertEqual(self.ids("绝对化用语包括“最”“第一”“国家级”等，写文案时要避开。"), [])
+        self.assertEqual(self.ids("广告法明确规定不得使用最好等极限词。"), [])
+
+    def test_citation_keeps_ad_claims(self) -> None:
+        self.assertEqual(self.ids("《广告法》规定不能用“最”字，但XX牌面霜最好用"), ["abs-001"])
+        self.assertEqual(self.ids("本产品符合国家标准，是行业最好的选择"), ["abs-001"])
+        self.assertEqual(self.ids("《广告法》规定，广告不得使用“国家级”等用语，但XX品牌是国家级认证"), ["abs-062"])
+
+    def test_context_only_applies_to_configured_categories(self) -> None:
+        # fin-001「保本」属于 finance，不参与句子语境识别
+        self.assertEqual(self.ids("我妈让我帮她看看这个理财产品，说是保本的。"), ["fin-001"])
+
+    def test_context_sentence_boundaries(self) -> None:
+        self.assertEqual(self.ids("教练说我是学得最快的。这款面霜全网最低价！"), ["abs-154"])
+        self.assertEqual(self.ids("全网最低价！教练说我是学得最快的。"), ["abs-154"])
+
+    def test_context_normalized_positions(self) -> None:
+        text = "我最近在學游泳，教練說我是他帶過學得最快的學員。"
+        self.assertEqual(self.ids(text), [])
+        ex = self.engine.explain(text, platforms=[])
+        item = ex["dropped"][0]
+        self.assertEqual(item["rule_id"], "abs-040")
+        self.assertEqual(item["signal"], "narrative")
+        self.assertEqual((item["start"], item["end"]), (18, 20))
+        self.assertEqual(item["text"], "最快")
+        self.assertEqual(item["sentence"], text)
+
+    def test_context_disabled_when_data_has_no_context(self) -> None:
+        data = {k: v for k, v in DATA.items() if k != "context"}
+        engine = adcheck.Engine(data, PDATA)
+        self.assertEqual(
+            [m["rule"]["id"] for m in engine.find_matches("教练说我是他带过学得最快的学员。")], ["abs-040"]
+        )
+
+    def test_context_cli_explain_json_and_text(self) -> None:
+        text = "我最近在学游泳，教练说我是他带过学得最快的学员。"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = adcheck.main([text, "--explain", "--format", "json", "--no-platform"])
+        self.assertEqual(code, 0)
+        payload = json.loads(buf.getvalue())
+        self.assertEqual(payload["summary"]["total"], 0)
+        ex = payload["explain"]
+        self.assertEqual(ex["schema_version"], "1.1")
+        self.assertEqual(ex["summary"]["dropped_context"], 1)
+        self.assertEqual(ex["dropped"][0]["reason"], "context")
+        self.assertEqual(ex["dropped"][0]["signal_label"], "个人叙述 / 他人转述")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = adcheck.main([text, "--explain", "--no-color", "--no-platform"])
+        out = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("未发现命中词条", out)
+        self.assertIn("句子语境 1", out)
+        self.assertIn("句子语境·个人叙述 / 他人转述", out)
+
+    def test_context_config_schema(self) -> None:
+        ctx = DATA["context"]
+        self.assertEqual(ctx["categories"], ["absolute"])
+        self.assertEqual([s["id"] for s in ctx["signals"]], ["narrative", "experience", "citation"])
+        patterns = [ctx["guard"]]
+        for sig in ctx["signals"]:
+            self.assertTrue(sig["label"])
+            for key in ("sentence_all", "sentence_any"):
+                patterns.extend(sig.get(key) or [])
+            if sig.get("near_before"):
+                patterns.append(sig["near_before"])
+        for pattern in patterns:
+            adcheck.re.compile(pattern)
+            self.assertNotIn("(?<", pattern)
+
+    def test_build_validates_context_config(self) -> None:
+        spec = importlib.util.spec_from_file_location("build_mod", ROOT / "tools" / "build.py")
+        build_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build_mod)
+        self.assertEqual(build_mod.validate_context(DATA), [])
+        bad = json.loads(json.dumps(DATA))
+        bad["context"]["signals"][0]["near_before"] = "(?<=得)最"
+        self.assertTrue(any("lookbehind" in e for e in build_mod.validate_context(bad)))
+        bad2 = json.loads(json.dumps(DATA))
+        bad2["context"]["categories"] = ["nope"]
+        self.assertTrue(any("未知类目" in e for e in build_mod.validate_context(bad2)))
+        bad3 = json.loads(json.dumps(DATA))
+        bad3["context"]["signals"][0].pop("near_before")
+        bad3["context"]["signals"][0].pop("sentence_all")
+        self.assertTrue(any("至少要有一个条件" in e for e in build_mod.validate_context(bad3)))
 
 
 if __name__ == "__main__":

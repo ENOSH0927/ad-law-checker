@@ -1,0 +1,190 @@
+{
+  "date": "2026-12-31",
+  "rules_version": "0.4.0",
+  "command": "python tools/eval_fp.py",
+  "before_fix": {
+    "summary": {
+      "positives": 63,
+      "negatives": 78,
+      "fp_count": 6,
+      "fp_rate": 0.0769,
+      "fn_count": 0,
+      "recall": 1.0,
+      "fp_by_rule": {
+        "abs-040": 1,
+        "abs-078": 1,
+        "abs-186": 1,
+        "med-001": 1,
+        "med-053": 1,
+        "med-065": 1
+      }
+    },
+    "by_set": {
+      "edge_cases.jsonl": {
+        "positives": 8,
+        "negatives": 16,
+        "fp_count": 0,
+        "fn_count": 0
+      },
+      "negatives.jsonl": {
+        "positives": 0,
+        "negatives": 62,
+        "fp_count": 6,
+        "fn_count": 0
+      },
+      "positives.jsonl": {
+        "positives": 55,
+        "negatives": 0,
+        "fp_count": 0,
+        "fn_count": 0
+      }
+    },
+    "fp_samples": [
+      {
+        "id": "neg-002",
+        "set": "negatives.jsonl",
+        "text": "最近看了《封神》第二部，场面很震撼，推荐大家去看。",
+        "rules": [
+          "abs-078"
+        ],
+        "hits": [
+          "封神"
+        ]
+      },
+      {
+        "id": "neg-003",
+        "set": "negatives.jsonl",
+        "text": "分享一组治愈系插画，配色温柔，适合做手机壁纸。",
+        "rules": [
+          "med-001"
+        ],
+        "hits": [
+          "治愈"
+        ]
+      },
+      {
+        "id": "neg-004",
+        "set": "negatives.jsonl",
+        "text": "这款医用灭菌级口罩，采用环氧乙烷灭菌，独立包装。",
+        "rules": [
+          "med-053"
+        ],
+        "hits": [
+          "灭菌",
+          "灭菌"
+        ]
+      },
+      {
+        "id": "neg-005",
+        "set": "negatives.jsonl",
+        "text": "无痛分娩科普：硬膜外麻醉是怎么回事？",
+        "rules": [
+          "med-065"
+        ],
+        "hits": [
+          "无痛"
+        ]
+      },
+      {
+        "id": "neg-006",
+        "set": "negatives.jsonl",
+        "text": "这件衣服100%纯棉，穿着很舒服，洗了几次也没变形。",
+        "rules": [
+          "abs-186"
+        ],
+        "hits": [
+          "100%"
+        ]
+      },
+      {
+        "id": "neg-007",
+        "set": "negatives.jsonl",
+        "text": "我最近在学游泳，教练说我是他带过学得最快的学员。",
+        "rules": [
+          "abs-040"
+        ],
+        "hits": [
+          "最快"
+        ]
+      }
+    ]
+  },
+  "after_fix": {
+    "summary": {
+      "positives": 63,
+      "negatives": 78,
+      "fp_count": 1,
+      "fp_rate": 0.0128,
+      "fn_count": 0,
+      "recall": 1.0,
+      "fp_by_rule": {
+        "abs-040": 1
+      }
+    },
+    "by_set": {
+      "edge_cases.jsonl": {
+        "positives": 8,
+        "negatives": 16,
+        "fp_count": 0,
+        "fn_count": 0
+      },
+      "negatives.jsonl": {
+        "positives": 0,
+        "negatives": 62,
+        "fp_count": 1,
+        "fn_count": 0
+      },
+      "positives.jsonl": {
+        "positives": 55,
+        "negatives": 0,
+        "fp_count": 0,
+        "fn_count": 0
+      }
+    },
+    "fp_samples": [
+      {
+        "id": "neg-007",
+        "set": "negatives.jsonl",
+        "text": "我最近在学游泳，教练说我是他带过学得最快的学员。",
+        "rules": [
+          "abs-040"
+        ],
+        "hits": [
+          "最快"
+        ]
+      }
+    ],
+    "fn_samples": []
+  },
+  "baseline": {
+    "generated_at": "2026-12-31",
+    "rules_version": "0.4.0",
+    "datasets": {
+      "positives.jsonl": 55,
+      "negatives.jsonl": 62,
+      "edge_cases.jsonl": 24
+    },
+    "positives": 63,
+    "negatives": 78,
+    "fp_count": 1,
+    "fp_rate": 0.0128,
+    "fn_count": 0,
+    "recall": 1.0,
+    "fp_by_rule": {
+      "abs-040": 1
+    },
+    "fp_sample_ids": [
+      "neg-007"
+    ],
+    "fn_sample_ids": [],
+    "note": "门禁：fp_count 不高于基线且 recall 不低于基线；更新基线需在 PR 说明原因（见 eval/README.md）。"
+  },
+  "gate": {
+    "passed": true,
+    "violations": [],
+    "new_fp_ids": [],
+    "resolved_fp_ids": [],
+    "new_fn_ids": [],
+    "resolved_fn_ids": []
+  }
+}

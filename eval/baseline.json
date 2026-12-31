@@ -1,0 +1,19 @@
+{
+  "generated_at": "2027-01-01",
+  "rules_version": "0.5.0",
+  "datasets": {
+    "positives.jsonl": 60,
+    "negatives.jsonl": 68,
+    "edge_cases.jsonl": 24
+  },
+  "positives": 68,
+  "negatives": 84,
+  "fp_count": 0,
+  "fp_rate": 0.0,
+  "fn_count": 0,
+  "recall": 1.0,
+  "fp_by_rule": {},
+  "fp_sample_ids": [],
+  "fn_sample_ids": [],
+  "note": "门禁：fp_count 不高于基线且 recall 不低于基线；更新基线需在 PR 说明原因（见 eval/README.md）。"
+}

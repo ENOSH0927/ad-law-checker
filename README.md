@@ -318,7 +318,7 @@ python tools/eval_fp.py --update-baseline   # 更新 eval/baseline.json（需在
 ## 批量检测与输出（v0.5.0）
 
 - **网页版**：在「批量检测」区一次选择最多 50 个文件（单个 ≤ 2MB），浏览器本地逐个检测并汇总文件数、有命中文件数、高风险文件数、总命中数；支持逐文件「载入编辑」与下载 Markdown 汇总报告。
-- **命令行**：`--batch` 接受文件、目录（递归）或 glob，`--extensions` 过滤扩展名，自动跳过 `node_modules/.git` 等依赖目录与 `--out-dir` 自身；`--out-dir` 生成 `summary.md`、`summary.json`、`summary.csv` 以及每个输入文件对应的 `<文件名>.adcheck.md`（保留目录层级，绝对路径按公共根目录取相对路径）。`--file` 与批量读取支持 `.txt/.md/.csv/.json/.html/.srt/.vtt` 以及纯标准库解析的 `.docx`（读取正文文本）与 `.xlsx`（读取共享字符串与工作表文本）。
+- **命令行**：`--batch` 接受文件、目录（递归）或 glob，`--extensions` 过滤扩展名，自动跳过 `node_modules/.git` 等依赖目录与 `--out-dir` 自身；`--out-dir` 生成 `summary.md`、`summary.json`、`summary.csv` 以及每个输入文件对应的 `<文件名>.adcheck.md`（保留子目录层级；相对/绝对路径统一按所有输入文件父目录的公共根取相对路径，目录输入不会重复嵌套目录名）。`--file` 与批量读取支持 `.txt/.md/.csv/.json/.html/.srt/.vtt` 以及纯标准库解析的 `.docx`（读取正文文本）与 `.xlsx`（读取共享字符串与工作表文本）。
 
 ## GitHub Action 集成（v0.5.0）
 

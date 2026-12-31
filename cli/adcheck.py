@@ -2060,30 +2060,23 @@ def write_batch_outputs(
             p = cwd / p
         return p.resolve()
 
-    outside: list[Path] = []
-    for r in valid:
-        rp = _abs_of(r["path"])
-        try:
-            rp.relative_to(cwd)
-        except ValueError:
-            outside.append(rp)
     common_root: Path | None = None
-    if outside:
+    resolved = [_abs_of(r["path"]) for r in valid]
+    if resolved:
         try:
-            common_root = Path(os.path.commonpath([str(p.parent) for p in outside]))
+            # 统一按所有输入文件父目录的公共根取相对路径：目录输入不会把目录名
+            # 重复写进 out-dir，单文件输入平铺，嵌套目录保留子目录结构。
+            common_root = Path(os.path.commonpath([str(p.parent) for p in resolved]))
         except ValueError:
             common_root = None
 
     def _rel_parts(rp: Path) -> list[str]:
         rel: Path | None = None
-        try:
-            rel = rp.relative_to(cwd)
-        except ValueError:
-            if common_root is not None:
-                try:
-                    rel = rp.relative_to(common_root)
-                except ValueError:
-                    rel = None
+        if common_root is not None:
+            try:
+                rel = rp.relative_to(common_root)
+            except ValueError:
+                rel = None
         if rel is None:
             rel = Path(rp.name)
         parts = []

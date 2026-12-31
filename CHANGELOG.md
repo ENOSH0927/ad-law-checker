@@ -15,7 +15,7 @@
   - 网页版输入区新增可折叠「自定义词库」面板（应用 / 导入文件 / 示例 / 清空，使用 `localStorage` 仅保存在本机浏览器）；扩展弹窗新增自定义词库面板，并通过 `chrome.tabs.sendMessage` 同步到当前标签页的悬浮球检测；CLI 新增 `--custom-rules FILE`（可重复指定）。
 - **批量检测**：
   - 网页版新增「批量检测」区：一次选择最多 50 个文件（单个 ≤ 2MB），汇总文件数、有命中文件数、高风险文件数与命中总数，逐文件「载入编辑」，可下载 Markdown 批量汇总报告。
-  - CLI 新增 `--batch PATH_OR_GLOB`（可重复，也支持换行分隔多个路径；支持文件、目录递归与 glob，跳过依赖/构建目录与 `out-dir`）、`--out-dir DIR`、`--extensions LIST` 与 `--format csv`；`--out-dir` 会写入 `summary.md` / `summary.json` / `summary.csv` 与逐文件 `<文件名>.adcheck.md`（绝对路径按公共根目录取相对路径，Windows 不再生成深层盘符目录）。
+  - CLI 新增 `--batch PATH_OR_GLOB`（可重复，也支持换行分隔多个路径；支持文件、目录递归与 glob，跳过依赖/构建目录与 `out-dir`）、`--out-dir DIR`、`--extensions LIST` 与 `--format csv`；`--out-dir` 会写入 `summary.md` / `summary.json` / `summary.csv` 与逐文件 `<文件名>.adcheck.md`（相对/绝对路径统一按所有输入文件父目录的公共根取相对路径，目录输入不重复嵌套目录名、子目录层级保留，Windows 不再生成深层盘符目录）。
   - CLI `--file` / 批量读取新增 `.docx`（读取 `word/document.xml` 文本）与 `.xlsx`（读取共享字符串与工作表文本），仍仅使用 Python 标准库；文本文件增加 UTF-8 → GB18030/Big5 的编码回退。
 - **GitHub Action（`action.yml`）**：
   - 复合 Action，输入 `paths`（文件/目录/glob，多行）、`format`、`out-dir`、`platform`、`industry`、`custom-rules`、`extensions`、`min-level`、`fail-on`、`write-summary`、`artifact-name`、`python-version`；自动把 Markdown 汇总写入 GitHub Step Summary，并按需上传报告 artifact。

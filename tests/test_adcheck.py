@@ -780,6 +780,17 @@ class V05CliTest(unittest.TestCase):
             self.assertTrue((out_dir / "summary.csv").exists())
             self.assertTrue((out_dir / "a.txt.adcheck.md").exists())
             self.assertTrue((out_dir / "sub" / "b.md.adcheck.md").exists())
+            # 相对路径目录输入同样不应把目录名写进 out-dir（网页与 CI 常用相对路径）
+            import os as _os
+            out_rel = root / "out-rel"
+            code_rel, _ = self.run_cli([
+                "--batch", _os.path.relpath(src, Path.cwd()), "--format", "md",
+                "--out-dir", str(out_rel), "--no-color",
+            ])
+            self.assertEqual(code_rel, 0)
+            self.assertTrue((out_rel / "a.txt.adcheck.md").exists())
+            self.assertTrue((out_rel / "sub" / "b.md.adcheck.md").exists())
+            self.assertFalse((out_rel / "copy").exists())
             # 输出目录在输入目录内时，二次运行不应把 out/ 下的报告再次纳入扫描
             code2, out2 = self.run_cli(["--batch", str(src), "--out-dir", str(src / "reports"), "--format", "csv", "--no-color"])
             self.assertEqual(code2, 0)

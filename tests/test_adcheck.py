@@ -731,5 +731,123 @@ class InputFileErrorTest(unittest.TestCase):
         self.assertNotIn("Traceback", err)
 
 
+class ExplainTest(unittest.TestCase):
+    """--explain 诊断视图（P0 升级项 A）。"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.engine = adcheck.Engine(DATA, PDATA)
+
+    def run_cli(self, argv: list[str], stderr: io.StringIO | None = None) -> tuple[int, str]:
+        buf = io.StringIO()
+        err = stderr if stderr is not None else io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            code = adcheck.main(argv)
+        return code, buf.getvalue()
+
+    def test_default_output_unchanged(self) -> None:
+        code, out = self.run_cli(["全网最低价", "--format", "json", "--no-platform"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("explain", json.loads(out))
+        code, out = self.run_cli(["全网最低价", "--no-color", "--no-platform"])
+        self.assertNotIn("解释（--explain", out)
+
+    def test_explain_exclude(self) -> None:
+        ex = self.engine.explain("最高人民法院发布指导意见", platforms=[])
+        self.assertEqual(ex["schema_version"], "1.0")
+        self.assertEqual(ex["summary"]["kept"], 0)
+        self.assertEqual(ex["summary"]["dropped_exclude"], 1)
+        item = ex["dropped"][0]
+        self.assertEqual(item["rule_id"], "abs-173")
+        self.assertEqual(item["reason"], "exclude")
+        self.assertEqual(item["text"], "最高")
+        self.assertEqual(item["scope"], "national")
+        self.assertIn("最高人民法院", item["context"])
+        self.assertEqual(item["context_start"], 0)
+        self.assertIn("人民法院", item["exclude_pattern"])
+
+    def test_explain_overlap(self) -> None:
+        ex = self.engine.explain("全网最低价", platforms=[])
+        self.assertEqual([k["rule_id"] for k in ex["kept"]], ["abs-154"])
+        overlaps = {d["rule_id"]: d for d in ex["dropped"] if d["reason"] == "overlap"}
+        self.assertIn("abs-009", overlaps)
+        self.assertEqual(overlaps["abs-009"]["winner"], "abs-154")
+        self.assertEqual((overlaps["abs-009"]["start"], overlaps["abs-009"]["end"]), (2, 5))
+
+    def test_explain_platform_scope(self) -> None:
+        text = "姐妹们看我主页，加我微信领福利"
+        ex = self.engine.explain(text, platforms=["xiaohongshu"])
+        self.assertEqual(ex["summary"]["kept"], len(ex["kept"]))
+        kept_ids = {k["rule_id"]: k["scope"] for k in ex["kept"]}
+        self.assertEqual(kept_ids.get("xhs-001"), "platform")
+        only_nat = self.engine.explain(text, platforms=[])
+        self.assertTrue(all(k["scope"] == "national" for k in only_nat["kept"]))
+
+    def test_explain_skipped_by_level(self) -> None:
+        ex = self.engine.explain("原价599现价199", min_level="high", platforms=[])
+        self.assertEqual(ex["summary"]["kept"], 0)
+        self.assertEqual(ex["summary"]["candidates"], 0)
+        self.assertGreater(ex["summary"]["skipped"]["level"], 0)
+        ex2 = self.engine.explain("原价599现价199", platforms=[])
+        self.assertGreaterEqual(ex2["summary"]["candidates"], 1)
+
+    def test_explain_skipped_by_category(self) -> None:
+        ex = self.engine.explain("全网最低价", categories=["beauty"], platforms=[])
+        self.assertGreater(ex["summary"]["skipped"]["category"], 0)
+        self.assertEqual(ex["summary"]["kept"], 0)
+
+    def test_explain_normalized_positions(self) -> None:
+        ex = self.engine.explain("全網最低價", platforms=[])
+        self.assertEqual(len(ex["kept"]), 1)
+        item = ex["kept"][0]
+        self.assertEqual(item["rule_id"], "abs-154")
+        self.assertEqual(item["text"], "全網最低價")
+        self.assertEqual((item["start"], item["end"]), (0, 5))
+
+    def test_explain_cli_json_and_text(self) -> None:
+        code, out = self.run_cli(["最高人民法院发布指导意见，全网最低价", "--explain", "--format", "json", "--no-platform"])
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertEqual(payload["explain"]["schema_version"], "1.0")
+        self.assertEqual(payload["explain"]["summary"]["kept"], 1)
+        self.assertEqual(set(payload["explain"]["summary"]["skipped"]), {"level", "category", "platform"})
+        self.assertEqual(payload["explain"]["kept"][0]["rule_id"], "abs-154")
+        code, out = self.run_cli(["最高人民法院发布指导意见", "--explain", "--no-color", "--no-platform"])
+        self.assertEqual(code, 0)
+        self.assertIn("解释（--explain", out)
+        self.assertIn("语境豁免", out)
+        self.assertIn("abs-173", out)
+
+    def test_explain_md_rejected(self) -> None:
+        err = io.StringIO()
+        code, out = self.run_cli(["全网最低价", "--explain", "--format", "md"], stderr=err)
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("--explain", err.getvalue())
+        self.assertIn("md", err.getvalue())
+
+    def test_explain_fail_on_unchanged(self) -> None:
+        code, _ = self.run_cli(["全网最低价", "--explain", "--fail-on", "high", "--no-color"])
+        self.assertEqual(code, 1)
+        code, _ = self.run_cli(["今天天气不错", "--explain", "--fail-on", "high", "--no-color"])
+        self.assertEqual(code, 0)
+
+    def test_explain_truncated_limit(self) -> None:
+        with mock.patch.object(adcheck, "EXPLAIN_LIMIT", 2):
+            ex = self.engine.explain("最高人民法院，最高气温，第一时间", platforms=[])
+        self.assertTrue(ex["summary"]["truncated"])
+        self.assertEqual(len(ex["dropped"]), 2)
+        self.assertEqual(ex["summary"]["dropped_exclude"], 3)
+
+    def test_explain_matches_default_results(self) -> None:
+        text = "全网最低价，7天见效，签约保过"
+        ex = self.engine.explain(text, platforms=[])
+        ms = self.engine.find_matches(text)
+        self.assertEqual(
+            [(k["rule_id"], k["start"], k["end"]) for k in ex["kept"]],
+            [(m["rule"]["id"], m["start"], m["end"]) for m in ms],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

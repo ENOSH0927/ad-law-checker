@@ -1,0 +1,55 @@
+{"id": "pos-001", "text": "这款面霜是全网最低价，错过今天再等一年！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "绝对化用语：全网最低价", "status": "confirmed"}
+{"id": "pos-002", "text": "本店产品荣获国家级认证，品质值得信赖。", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "绝对化用语：国家级", "status": "confirmed"}
+{"id": "pos-003", "text": "100%有效，三天告别暗沉。", "platforms": ["all"], "expect": {"rule_ids": ["abs-186"]}, "rationale": "正则规则：100% 功效承诺", "status": "confirmed"}
+{"id": "pos-004", "text": "这是今年最火的网红打卡点，人山人海！", "platforms": ["all"], "expect": {"rule_ids": ["abs-061"]}, "rationale": "绝对化用语：最火", "status": "confirmed"}
+{"id": "pos-005", "text": "连续三年销量 NO.1，值得信赖。", "platforms": ["all"], "expect": {"rule_ids": ["abs-187"]}, "rationale": "正则规则：NO.1 排名", "status": "confirmed"}
+{"id": "pos-006", "text": "本酒为内部特供，市面上买不到。", "platforms": ["all"], "expect": {"rule_ids": ["auth-003"]}, "rationale": "权威背书：内部特供", "status": "confirmed"}
+{"id": "pos-007", "text": "央视上榜品牌，值得信赖。", "platforms": ["all"], "expect": {"rule_ids": ["auth-016"]}, "rationale": "权威背书：央视上榜", "status": "confirmed"}
+{"id": "pos-008", "text": "专家推荐：每天一杯，健康常伴。", "platforms": ["all"], "expect": {"rule_ids": ["auth-050"]}, "rationale": "权威背书：专家推荐", "status": "confirmed"}
+{"id": "pos-009", "text": "这款药膏能根治湿疹，三天见效。", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "医疗用语：根治", "status": "confirmed"}
+{"id": "pos-010", "text": "坚持服用一个疗程，永不复发。", "platforms": ["all"], "expect": {"rule_ids": ["med-009"]}, "rationale": "医疗承诺：永不复发", "status": "confirmed"}
+{"id": "pos-011", "text": "临床验证，无任何副作用。", "platforms": ["all"], "expect": {"rule_ids": ["med-019"]}, "rationale": "医疗断言：无任何副作用", "status": "confirmed"}
+{"id": "pos-012", "text": "祖传秘方，调理身体。", "platforms": ["all"], "expect": {"rule_ids": ["med-049"]}, "rationale": "医疗暗示：祖传秘方", "status": "confirmed"}
+{"id": "pos-013", "text": "药妆级配方，敏感肌也能用。", "platforms": ["all"], "expect": {"rule_ids": ["cos-001"]}, "rationale": "化妆品：药妆", "status": "confirmed"}
+{"id": "pos-014", "text": "七天美白，快速淡斑，效果肉眼可见。", "platforms": ["all"], "expect": {"rule_ids": ["cos-022"]}, "rationale": "化妆品：七天美白", "status": "confirmed"}
+{"id": "pos-015", "text": "零致敏配方，孕妇可用。", "platforms": ["all"], "expect": {"rule_ids": ["cos-025"]}, "rationale": "化妆品：零致敏", "status": "confirmed"}
+{"id": "pos-016", "text": "28天美白淡斑，肌肤透亮。", "platforms": ["all"], "expect": {"rule_ids": ["cos-082"]}, "rationale": "正则规则：X 天美白", "status": "confirmed"}
+{"id": "pos-017", "text": "本品零添加，0蔗糖更健康。", "platforms": ["all"], "expect": {"rule_ids": ["food-012"]}, "rationale": "食品标签：零添加", "status": "confirmed"}
+{"id": "pos-018", "text": "大餐救星，刮油解腻，越吃越瘦。", "platforms": ["all"], "expect": {"rule_ids": ["food-002"]}, "rationale": "食品：刮油", "status": "confirmed"}
+{"id": "pos-019", "text": "每天一杯，解酒护肝，千杯不醉。", "platforms": ["all"], "expect": {"rule_ids": ["food-004"]}, "rationale": "食品：解酒", "status": "confirmed"}
+{"id": "pos-020", "text": "本基金保本保收益，稳赚不赔。", "platforms": ["all"], "expect": {"rule_ids": ["fin-003"]}, "rationale": "金融：保本保收益", "status": "confirmed"}
+{"id": "pos-021", "text": "年化收益率8%，零风险，躺赚。", "platforms": ["all"], "expect": {"rule_ids": ["fin-078"]}, "rationale": "正则规则：年化收益 X%", "status": "confirmed"}
+{"id": "pos-022", "text": "跟着老师日赚300元，轻松月入过万。", "platforms": ["all"], "expect": {"rule_ids": ["fin-079"]}, "rationale": "正则规则：日赚 X 元", "status": "confirmed"}
+{"id": "pos-023", "text": "内幕消息，必涨股推荐，免费荐股。", "platforms": ["all"], "expect": {"rule_ids": ["fin-038"]}, "rationale": "金融：内幕消息", "status": "confirmed"}
+{"id": "pos-024", "text": "签约保过，不过全额退款。", "platforms": ["all"], "expect": {"rule_ids": ["edu-009"]}, "rationale": "培训：签约保过", "status": "confirmed"}
+{"id": "pos-025", "text": "名师一对一，保上985。", "platforms": ["all"], "expect": {"rule_ids": ["edu-036"]}, "rationale": "培训：保上985", "status": "confirmed"}
+{"id": "pos-026", "text": "30天逆袭，提分30分。", "platforms": ["all"], "expect": {"rule_ids": ["edu-096"]}, "rationale": "正则规则：提分 X 分", "status": "confirmed"}
+{"id": "pos-027", "text": "原价599，今天现价199，最后一天！", "platforms": ["all"], "expect": {"rule_ids": ["sale-042"]}, "rationale": "正则规则：原价 X 现价 Y", "status": "confirmed"}
+{"id": "pos-028", "text": "最后一天清仓，仅剩3件，卖完即止。", "platforms": ["all"], "expect": {"rule_ids": ["sale-043"]}, "rationale": "正则规则：仅剩 X 件", "status": "confirmed"}
+{"id": "pos-029", "text": "亏本甩卖，跳楼价，全场一折起。", "platforms": ["all"], "expect": {"rule_ids": ["sale-002"]}, "rationale": "促销：亏本甩卖", "status": "confirmed"}
+{"id": "pos-030", "text": "仅剩5个名额，错过再等一年！", "platforms": ["all"], "expect": {"rule_ids": ["sale-043"]}, "rationale": "正则规则：仅剩 X 个名额", "status": "confirmed"}
+{"id": "pos-031", "text": "7天见效，立竿见影，亲测有效。", "platforms": ["all"], "expect": {"rule_ids": ["claim-052"]}, "rationale": "正则规则：X 天见效", "status": "confirmed"}
+{"id": "pos-032", "text": "中科院研发，NASA 同款技术。", "platforms": ["all"], "expect": {"rule_ids": ["claim-051"]}, "rationale": "正则规则：机构/名校背书", "status": "confirmed"}
+{"id": "pos-033", "text": "量子黑科技，一次搞定所有肌肤问题。", "platforms": ["all"], "expect": {"rule_ids": ["claim-047"]}, "rationale": "伪科学：量子", "status": "confirmed"}
+{"id": "pos-034", "text": "FDA认证，出口欧美，品质有保障。", "platforms": ["all"], "expect": {"rule_ids": ["claim-042"]}, "rationale": "虚假认证：FDA认证", "status": "confirmed"}
+{"id": "pos-035", "text": "项目距地铁站步行5分钟，20分钟直达市中心。", "platforms": ["all"], "expect": {"rule_ids": ["re-032"]}, "rationale": "正则规则：距 XX X 分钟", "status": "confirmed"}
+{"id": "pos-036", "text": "年升值20%，投资回报稳定。", "platforms": ["all"], "expect": {"rule_ids": ["re-033"]}, "rationale": "正则规则：年升值 X%", "status": "confirmed"}
+{"id": "pos-037", "text": "买房送学位，学区房不限购。", "platforms": ["all"], "expect": {"rule_ids": ["re-013"]}, "rationale": "房地产：买房送学位", "status": "confirmed"}
+{"id": "pos-038", "text": "零首付，首付分期，买一层送一层。", "platforms": ["all"], "expect": {"rule_ids": ["re-017"]}, "rationale": "房地产：零首付", "status": "confirmed"}
+{"id": "pos-039", "text": "大师开光，转运招财，镇宅辟邪。", "platforms": ["all"], "expect": {"rule_ids": ["folk-001"]}, "rationale": "迷信：开光", "status": "confirmed"}
+{"id": "pos-040", "text": "化解太岁，补财库，改运消灾。", "platforms": ["all"], "expect": {"rule_ids": ["folk-033"]}, "rationale": "迷信：太岁", "status": "confirmed"}
+{"id": "pos-041", "text": "风水大师看相算命，精准占卜。", "platforms": ["all"], "expect": {"rule_ids": ["folk-023"]}, "rationale": "迷信：风水", "status": "confirmed"}
+{"id": "pos-042", "text": "姐妹们看我主页，加我微信领福利，评论区扣1", "platforms": ["xiaohongshu"], "expect": {"rule_ids": ["xhs-001"]}, "rationale": "平台规则：小红书导流", "status": "confirmed"}
+{"id": "pos-043", "text": "笔记里放二维码，站外下单更便宜", "platforms": ["xiaohongshu"], "expect": {"rule_ids": ["xhs-006"]}, "rationale": "平台规则：小红书二维码", "status": "confirmed"}
+{"id": "pos-044", "text": "想要同款的宝宝，微信付款下单更方便", "platforms": ["douyin"], "expect": {"rule_ids": ["dy-004"]}, "rationale": "平台规则：抖音站外支付", "status": "confirmed"}
+{"id": "pos-045", "text": "点赞过100送福利，不挂车", "platforms": ["douyin"], "expect": {"rule_ids": ["dy-008"]}, "rationale": "平台规则：抖音诱导互动", "status": "confirmed"}
+{"id": "pos-046", "text": "转发朋友圈集赞，关注后领取资料", "platforms": ["wechat"], "expect": {"rule_ids": ["wx-003"]}, "rationale": "平台规则：微信集赞", "status": "confirmed"}
+{"id": "pos-047", "text": "下载App领红包，货到付款", "platforms": ["wechat"], "expect": {"rule_ids": ["wx-016"]}, "rationale": "平台规则：微信下载导流", "status": "confirmed"}
+{"id": "pos-048", "text": "加V认证，私信领福利，吃瓜群拉人", "platforms": ["weibo"], "expect": {"rule_ids": ["wb-003"]}, "rationale": "平台规则：微博加V导流", "status": "confirmed"}
+{"id": "pos-049", "text": "关注抽奖，三连抽奖，网盘链接在简介", "platforms": ["bilibili"], "expect": {"rule_ids": ["bl-002"]}, "rationale": "平台规则：B站关注抽奖", "status": "confirmed"}
+{"id": "pos-050", "text": "私信领取资料，加♡微♡信", "platforms": ["zhihu"], "expect": {"rule_ids": ["zh-010"]}, "rationale": "平台规则：知乎变体导流", "status": "confirmed"}
+{"id": "pos-051", "text": "双击666，点个红心，微信联系我", "platforms": ["kuaishou"], "expect": {"rule_ids": ["ks-003"]}, "rationale": "平台规则：快手微信导流", "status": "confirmed"}
+{"id": "pos-052", "text": "好评返现，会员到手价199", "platforms": ["taobao"], "expect": {"rule_ids": ["tb-001"]}, "rationale": "平台规则：淘宝会员到手价", "status": "confirmed"}
+{"id": "pos-053", "text": "质量免检，增强记忆力", "platforms": ["jd"], "expect": {"rule_ids": ["jd-001"]}, "rationale": "平台规则：京东质量免检", "status": "confirmed"}
+{"id": "pos-054", "text": "好评返现卡，低价SKU引流", "platforms": ["pdd"], "expect": {"rule_ids": ["pdd-004"]}, "rationale": "平台规则：拼多多好评返现卡", "status": "confirmed"}
+{"id": "pos-055", "text": "扫码加微信领福利", "platforms": ["all"], "expect": {"rule_ids": ["all-001"]}, "rationale": "全平台通用：加微信导流", "status": "confirmed"}

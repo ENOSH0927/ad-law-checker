@@ -30,6 +30,8 @@ DEFAULT_T2S = ROOT / "data" / "t2s.json"
 LEVEL_WEIGHT = {"high": 3, "medium": 2, "low": 1}
 LEVEL_COLOR = {"high": "\x1b[1;97;41m", "medium": "\x1b[1;30;43m", "low": "\x1b[1;30;46m"}
 LEVEL_BADGE_COLOR = {"high": "\x1b[1;31m", "medium": "\x1b[33m", "low": "\x1b[36m"}
+EXPLAIN_SCHEMA_VERSION = "1.0"
+EXPLAIN_LIMIT = 200  # --explain 中 dropped 明细的最大条数（超出只计数，summary.truncated=true）
 
 
 def enable_windows_ansi() -> None:
@@ -262,6 +264,7 @@ class Engine:
         categories: list[str] | None,
         compiled: list[dict],
         platforms: set[str] | None = None,
+        trace: dict | None = None,
     ) -> list[dict]:
         if not text:
             return []
@@ -277,13 +280,29 @@ class Engine:
         lower_text = scan_text.lower()
         candidates = []
 
+        def orig_span(ns: int, ne: int) -> tuple[int, int]:
+            if starts is not None and ends is not None and ne > ns:
+                return starts[ns], ends[ne - 1]
+            return ns, ne
+
+        def record_dropped(entry: dict) -> None:
+            if trace is not None and len(trace["dropped"]) < EXPLAIN_LIMIT:
+                trace["dropped"].append(entry)
+
+        skipped = trace["skipped"] if trace is not None else None
         for item in compiled:
             rule = item["rule"]
             if LEVEL_WEIGHT[rule["level"]] < min_w:
+                if skipped is not None:
+                    skipped["level"] += 1
                 continue
             if cat_set is not None and rule["category"] not in cat_set:
+                if skipped is not None:
+                    skipped["category"] += 1
                 continue
             if platforms is not None and rule.get("platforms") and not (set(rule["platforms"]) & platforms):
+                if skipped is not None:
+                    skipped["platform"] += 1
                 continue
             if item["regex"] is None:
                 term = item["lower"]
@@ -305,14 +324,36 @@ class Engine:
                     candidates.append(
                         {"start": m.start(), "end": m.end(), "rule": rule, "exclude": item["exclude"]}
                     )
+        if trace is not None:
+            trace["candidates"] += len(candidates)
 
         # 语境豁免
         kept = []
         for cand in candidates:
             ex = cand["exclude"]
             if ex is not None:
-                ctx = scan_text[max(0, cand["start"] - 10): min(len(scan_text), cand["end"] + 12)]
+                ctx_start = max(0, cand["start"] - 10)
+                ctx_end = min(len(scan_text), cand["end"] + 12)
+                ctx = scan_text[ctx_start:ctx_end]
                 if ex.search(ctx):
+                    if trace is not None:
+                        trace["dropped_exclude"] += 1
+                        os_, oe = orig_span(cand["start"], cand["end"])
+                        cs, ce = orig_span(ctx_start, ctx_end)
+                        record_dropped(
+                            {
+                                "rule_id": cand["rule"]["id"],
+                                "term": cand["rule"]["term"],
+                                "start": os_,
+                                "end": oe,
+                                "text": text[os_:oe],
+                                "reason": "exclude",
+                                "exclude_pattern": ex.pattern,
+                                "context": text[cs:ce],
+                                "context_start": cs,
+                                "context_end": ce,
+                            }
+                        )
                     continue
             kept.append(cand)
 
@@ -326,8 +367,29 @@ class Engine:
         )
         chosen: list[dict] = []
         for cand in kept:
-            if all(cand["end"] <= c["start"] or cand["start"] >= c["end"] for c in chosen):
+            winner = None
+            for c in chosen:
+                if cand["end"] <= c["start"] or cand["start"] >= c["end"]:
+                    continue
+                winner = c
+                break
+            if winner is None:
                 chosen.append(cand)
+                continue
+            if trace is not None:
+                trace["dropped_overlap"] += 1
+                os_, oe = orig_span(cand["start"], cand["end"])
+                record_dropped(
+                    {
+                        "rule_id": cand["rule"]["id"],
+                        "term": cand["rule"]["term"],
+                        "start": os_,
+                        "end": oe,
+                        "text": text[os_:oe],
+                        "reason": "overlap",
+                        "winner": winner["rule"]["id"],
+                    }
+                )
 
         chosen.sort(key=lambda c: c["start"])
         for m in chosen:
@@ -339,6 +401,8 @@ class Engine:
             m["matched_text"] = matched
             if matched != m["text"]:
                 m["normalized"] = True
+        if trace is not None:
+            trace["kept"] += len(chosen)
         return chosen
 
     def find_matches(self, text: str, min_level: str = "low", categories: list[str] | None = None) -> list[dict]:
@@ -353,6 +417,90 @@ class Engine:
     ) -> list[dict]:
         platform_set = set(platforms) if platforms else None
         return self._scan(text, min_level, categories, self.platform_compiled, platform_set)
+
+    @staticmethod
+    def _new_trace() -> dict:
+        return {
+            "candidates": 0,
+            "kept": 0,
+            "dropped_exclude": 0,
+            "dropped_overlap": 0,
+            "skipped": {"level": 0, "category": 0, "platform": 0},
+            "dropped": [],
+        }
+
+    def explain(
+        self,
+        text: str,
+        min_level: str = "low",
+        categories: list[str] | None = None,
+        platforms: list[str] | None = None,
+        platform_categories: list[str] | None = None,
+    ) -> dict:
+        """返回匹配过程的解释（诊断视图，不构成法律结论）。
+
+        platforms 为 None 或空列表时不检测平台规则（对应 CLI 的 --no-platform）；
+        非空时只检测这些平台，platform_categories 用于过滤平台规则类目（与 CLI 行为一致）。
+        """
+        text = text or ""
+        nat_trace = self._new_trace()
+        plat_trace = self._new_trace()
+        nat_matches = self._scan(text, min_level, categories, self.compiled, trace=nat_trace)
+        plat_matches: list[dict] = []
+        if platforms and self.platform_compiled:
+            plat_matches = self._scan(
+                text, min_level, platform_categories, self.platform_compiled, set(platforms), trace=plat_trace
+            )
+        kept = [
+            {
+                "rule_id": m["rule"]["id"],
+                "term": m["rule"]["term"],
+                "start": m["start"],
+                "end": m["end"],
+                "text": m["text"],
+                "scope": "national",
+            }
+            for m in nat_matches
+        ] + [
+            {
+                "rule_id": m["rule"]["id"],
+                "term": m["rule"]["term"],
+                "start": m["start"],
+                "end": m["end"],
+                "text": m["text"],
+                "scope": "platform",
+            }
+            for m in plat_matches
+        ]
+        kept.sort(key=lambda x: (x["start"], 0 if x["scope"] == "national" else 1, x["end"], x["rule_id"]))
+        dropped: list[dict] = []
+        for scope, tr in (("national", nat_trace), ("platform", plat_trace)):
+            for item in tr["dropped"]:
+                item["scope"] = scope
+                dropped.append(item)
+        dropped.sort(key=lambda d: (d["start"], d["end"], d["rule_id"], d["reason"]))
+        total_dropped = (
+            nat_trace["dropped_exclude"] + plat_trace["dropped_exclude"]
+            + nat_trace["dropped_overlap"] + plat_trace["dropped_overlap"]
+        )
+        if len(dropped) > EXPLAIN_LIMIT:
+            dropped = dropped[:EXPLAIN_LIMIT]
+        return {
+            "schema_version": EXPLAIN_SCHEMA_VERSION,
+            "summary": {
+                "candidates": nat_trace["candidates"] + plat_trace["candidates"],
+                "kept": len(kept),
+                "dropped_exclude": nat_trace["dropped_exclude"] + plat_trace["dropped_exclude"],
+                "dropped_overlap": nat_trace["dropped_overlap"] + plat_trace["dropped_overlap"],
+                "skipped": {
+                    key: nat_trace["skipped"][key] + plat_trace["skipped"][key]
+                    for key in ("level", "category", "platform")
+                },
+                "truncated": total_dropped > len(dropped),
+            },
+            "kept": kept,
+            "dropped": dropped,
+        }
 
     def summarize(self, matches: list[dict]) -> dict:
         by_level = {"high": 0, "medium": 0, "low": 0}
@@ -598,6 +746,43 @@ def format_text(
     return "\n".join(lines)
 
 
+def format_explain_text(explain: dict) -> str:
+    """把 Engine.explain() 的结果渲染为终端文本（诊断视图，不构成法律结论）。"""
+    s = explain["summary"]
+    skipped = s["skipped"]
+    lines = [
+        "── 解释（--explain · 诊断视图，不构成法律结论） " + "─" * 10,
+        (
+            f"候选 {s['candidates']} · 保留 {s['kept']} · 语境豁免 {s['dropped_exclude']} · 重叠消解 {s['dropped_overlap']}"
+            f" · 过滤跳过：等级 {skipped['level']} / 类目 {skipped['category']} / 平台 {skipped['platform']}"
+        ),
+    ]
+    if not explain["kept"] and not explain["dropped"]:
+        lines.append("没有候选命中，也没有被语境豁免或重叠消解的候选。")
+    if explain["kept"]:
+        lines.append("保留：")
+        for item in explain["kept"]:
+            lines.append(
+                f"  [{item['scope']}] {item['rule_id']} {item['term']}  @{item['start']}-{item['end']}「{item['text']}」"
+            )
+    if explain["dropped"]:
+        lines.append("被排除 / 消解：")
+        for item in explain["dropped"]:
+            pos = f"@{item['start']}-{item['end']}「{item['text']}」"
+            if item["reason"] == "exclude":
+                lines.append(
+                    f"  [{item['scope']}] {item['rule_id']} {item['term']}  {pos}"
+                    f"  语境豁免 /{item['exclude_pattern']}/  上下文：「{item['context']}」"
+                )
+            else:
+                lines.append(
+                    f"  [{item['scope']}] {item['rule_id']} {item['term']}  {pos}  被 {item['winner']} 重叠消解"
+                )
+    if s["truncated"]:
+        lines.append(f"（明细仅列出前 {EXPLAIN_LIMIT} 条，完整计数见上）")
+    return "\n".join(lines)
+
+
 def _json_matches(matches: list[dict], engine: Engine, scope: str) -> list[dict]:
     out = []
     for m in matches:
@@ -638,6 +823,7 @@ def format_json(
     engine: Engine,
     platform_matches: list[dict] | None = None,
     platforms_checked: list[dict] | None = None,
+    explain: dict | None = None,
 ) -> str:
     meta = engine.meta
     s = engine.summarize(matches)
@@ -672,6 +858,8 @@ def format_json(
             "unresolved": pdraft["unresolved"],
         }
         payload["platform_disclaimer"] = engine.platform_meta.get("disclaimer", "")
+    if explain is not None:
+        payload["explain"] = explain
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
@@ -845,6 +1033,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="存在达到该等级及以上的命中时返回退出码 1（适合 CI 钩子，默认 never）")
     parser.add_argument("--no-color", action="store_true", help="关闭终端颜色")
     parser.add_argument("--rewrite", action="store_true", help="在文本输出末尾附上自动改写稿（机器建议，需人工复核；json/md 始终包含）")
+    parser.add_argument("--explain", action="store_true",
+                        help="附加解释：列出候选命中、被 exclude 语境豁免与被重叠消解的规则（诊断视图，不构成法律结论；不支持与 --format md 组合）")
     parser.add_argument("--data", help="自定义词库 JSON 路径（默认 data/words.json）")
     parser.add_argument("--platform-data", help="自定义平台规则 JSON 路径（默认 data/platforms.json）")
     parser.add_argument("--platform", action="append", metavar="ID",
@@ -867,6 +1057,9 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.explain and args.format == "md":
+        print("✗ --explain 暂不支持与 --format md 组合，请改用 --format text 或 --format json", file=sys.stderr)
+        return 2
 
     data_path = Path(args.data) if args.data else DEFAULT_DATA
     platform_path = Path(args.platform_data) if args.platform_data else DEFAULT_PLATFORMS
@@ -945,14 +1138,23 @@ def main(argv: list[str] | None = None) -> int:
 
     matches = engine.find_matches(text, min_level=args.min_level, categories=args.category)
     platform_matches = None
+    platform_cats = [c for c in (args.category or []) if c in engine.platform_categories]
     if platform_ids is not None:
-        platform_cats = [c for c in (args.category or []) if c in engine.platform_categories]
         # 当用户只指定平台类目时按平台类目过滤；否则不限制平台规则类目（避免法源类目把平台规则全部过滤掉）
         platform_matches = engine.find_platform_matches(
             text,
             min_level=args.min_level,
             categories=platform_cats or None,
             platforms=platform_ids,
+        )
+    explain = None
+    if args.explain:
+        explain = engine.explain(
+            text,
+            min_level=args.min_level,
+            categories=args.category,
+            platforms=platform_ids,
+            platform_categories=platform_cats,
         )
 
     color = (
@@ -963,13 +1165,17 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.format == "json":
-        print(format_json(text, matches, engine, platform_matches=platform_matches, platforms_checked=platforms_checked))
+        print(format_json(text, matches, engine, platform_matches=platform_matches,
+                          platforms_checked=platforms_checked, explain=explain))
     elif args.format == "md":
         print(format_md(text, matches, engine, include_rewrite=True,
                         platform_matches=platform_matches, platforms_checked=platforms_checked))
     else:
-        print(format_text(text, matches, engine, color=color, show_rewrite=args.rewrite,
-                          platform_matches=platform_matches, platforms_checked=platforms_checked))
+        output = format_text(text, matches, engine, color=color, show_rewrite=args.rewrite,
+                             platform_matches=platform_matches, platforms_checked=platforms_checked)
+        if explain is not None:
+            output += "\n\n" + format_explain_text(explain)
+        print(output)
 
     if args.fail_on != "never":
         threshold = LEVEL_WEIGHT[args.fail_on]

@@ -117,6 +117,7 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 | --- | --- |
 | `--format text\|json\|md` | 输出格式，默认 `text` |
 | `--rewrite` | 在文本输出末尾附自动改写稿（`json` / `md` 始终包含） |
+| `--explain` | 附加诊断解释：列出候选命中、被 `exclude` 语境豁免与被重叠消解的规则（仅 `text` / `json` 可用，不支持 `--format md`；诊断视图，不构成法律结论） |
 | `--min-level low\|medium\|high` | 只检测不低于该等级的规则，默认 `low` |
 | `--category ID` | 只检测指定类目，可重复指定（可选广告法类目或平台类目）；用 `--list-categories` 查看全部 ID |
 | `--platform ID` | 只检测指定平台规则，可重复或逗号分隔（如 `--platform xiaohongshu,taobao`）；`all` 全部平台（默认），`none` 同 `--no-platform` |
@@ -169,7 +170,7 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 
 | 步骤 | 预期结果 |
 | --- | --- |
-| `python -m unittest discover -s tests -v` | `Ran 59 tests` … `OK` |
+| `python -m unittest discover -s tests -v` | 全部通过（当次为 59 条，当前全量 81 条） |
 | `python tools/build.py --check` | 校验通过，生成文件已同步 |
 | `node --test tests/engine.test.mjs` | 26 条全部通过 |
 | `node tools/gen_t2s.mjs --check` | `data/t2s.json` 已同步 |
@@ -191,6 +192,33 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 
 > 查看退出码：PowerShell 用 `$LASTEXITCODE`，cmd 用 `echo %errorlevel%`，bash 用 `echo $?`。  
 > CI：`push` / `pull_request` 会触发 6 个 job（Ubuntu × 3.9/3.12/3.13 运行浏览器冒烟测试；Windows × 3.9/3.12/3.13 跳过浏览器步骤）；也可在 Actions 页用 `Run workflow`（`workflow_dispatch`）手动触发。本次提交信息含 `[skip ci]`，推送时不自动运行 CI。
+
+## 诊断与质量保障：`--explain` 与误报评测集（2026-12-31 新增）
+
+> 对应升级计划中的两项 P0（[docs/ad-law-checker-upgrade-plan.md](docs/ad-law-checker-upgrade-plan.md)）；实测结果见 [docs/eval-report-2026-12-31.md](docs/eval-report-2026-12-31.md)，计划文档 Word 版见 [docs/ad-law-checker-upgrade-plan.docx](docs/ad-law-checker-upgrade-plan.docx)。
+
+### `--explain`（诊断视图）
+
+```bash
+python cli/adcheck.py "最高人民法院发布指导意见，全网最低价" --explain --no-platform --no-color
+python cli/adcheck.py "最高人民法院发布指导意见，全网最低价" --explain --format json --no-platform
+```
+
+- 输出候选总数、保留、语境豁免（`exclude`）、重叠消解与过滤跳过（等级 / 类目 / 平台）计数，并列出保留与被排除 / 消解的规则、位置、上下文与 `winner`；`dropped` 明细最多 200 条（超出 `summary.truncated=true`）。
+- 不改匹配结果与默认输出；`--format json` 时在顶层增加 `explain` 对象（`schema_version: "1.0"`），字段定义见 [docs/explain-schema.md](docs/explain-schema.md)。
+- `--format md --explain` 不支持，返回退出码 `2`；`--fail-on` 语义不变。仅命令行（Python 引擎）实现，JS 引擎与网页版 / 扩展不在本期范围。
+
+### 误报评测集（`eval/`）
+
+```bash
+python tools/eval_fp.py                     # 输出指标、FP/FN 明细与门禁结果（通过 0 / 未通过 1）
+python tools/eval_fp.py --format json       # 机器可读结果
+python tools/eval_fp.py --update-baseline   # 更新 eval/baseline.json（需在 PR 说明原因）
+```
+
+- 语料：`eval/positives.jsonl`（55 条，覆盖 11 个广告法类目、12 条正则规则、10 个平台 + 全平台通用）、`eval/negatives.jsonl`（62 条）、`eval/edge_cases.jsonl`（24 条：`exclude` 豁免、平台差异、繁简 / 全角、`--no-normalize` 对照），字段与标注规范见 [eval/README.md](eval/README.md)。
+- 指标：`fp_count / fp_rate / fn_count / recall / fp_by_rule`；门禁为「不劣于基线」（`fp_count ≤ baseline.fp_count` 且 `recall ≥ baseline.recall`），随 `tests/test_eval_gate.py` 在 `unittest discover` 中自动运行。
+- 当前结果：修复 5 条误报（`abs-078` 封神、`med-001` 治愈、`med-053` 灭菌、`med-065` 无痛、`abs-186` 100% 材质标注）后，`fp_count` 6 → 1（残余 `abs-040` 最快 1 条，fp_rate 1.28%），`recall` 100%。
 
 ## 繁简与全角归一化（v0.4.0）
 
@@ -313,7 +341,8 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 python tools/build.py                        # 校验词库并同步 index.html 与 extension/（含内嵌 opencc-js、vendor 副本与许可证）
 python tools/build.py --check                # 只校验 + 检查同步（CI 用）
 node tools/gen_t2s.mjs --check               # 检查 data/t2s.json 与 opencc-js 生成结果是否同步（CI 用）
-python -m unittest discover -s tests -v      # 运行 59 个 Python 单元测试
+python -m unittest discover -s tests -v      # 运行 81 个 Python 单元测试（含 --explain 与评测集门禁）
+python tools/eval_fp.py                      # 运行误报评测集（指标 / FP 明细 / 门禁）
 node --test tests/engine.test.mjs            # 运行 26 个 Node 引擎测试
 npm ci && npm run test:browser               # 浏览器冒烟测试（Playwright 仅开发依赖，需先 npx playwright install chromium 或本机 Edge/Chrome）
 ```

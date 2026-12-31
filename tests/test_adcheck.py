@@ -754,7 +754,7 @@ class ExplainTest(unittest.TestCase):
 
     def test_explain_exclude(self) -> None:
         ex = self.engine.explain("最高人民法院发布指导意见", platforms=[])
-        self.assertEqual(ex["schema_version"], "1.0")
+        self.assertEqual(ex["schema_version"], "1.1")
         self.assertEqual(ex["summary"]["kept"], 0)
         self.assertEqual(ex["summary"]["dropped_exclude"], 1)
         item = ex["dropped"][0]
@@ -808,7 +808,7 @@ class ExplainTest(unittest.TestCase):
         code, out = self.run_cli(["最高人民法院发布指导意见，全网最低价", "--explain", "--format", "json", "--no-platform"])
         self.assertEqual(code, 0)
         payload = json.loads(out)
-        self.assertEqual(payload["explain"]["schema_version"], "1.0")
+        self.assertEqual(payload["explain"]["schema_version"], "1.1")
         self.assertEqual(payload["explain"]["summary"]["kept"], 1)
         self.assertEqual(set(payload["explain"]["summary"]["skipped"]), {"level", "category", "platform"})
         self.assertEqual(payload["explain"]["kept"][0]["rule_id"], "abs-154")
@@ -847,6 +847,162 @@ class ExplainTest(unittest.TestCase):
             [(k["rule_id"], k["start"], k["end"]) for k in ex["kept"]],
             [(m["rule"]["id"], m["start"], m["end"]) for m in ms],
         )
+
+
+class SentenceContextTest(unittest.TestCase):
+    """句子级语境识别（data.context）：叙述 / 引用类绝对化用语剔除与反例保护。"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.engine = adcheck.Engine(DATA, PDATA)
+
+    def ids(self, text: str) -> list[str]:
+        return [m["rule"]["id"] for m in self.engine.find_matches(text)]
+
+    def test_narrative_reported_superlative_is_dropped(self) -> None:
+        text = "我最近在学游泳，教练说我是他带过学得最快的学员。"
+        self.assertEqual(self.ids(text), [])
+        ex = self.engine.explain(text, platforms=[])
+        self.assertEqual(ex["summary"]["kept"], 0)
+        self.assertEqual(ex["summary"]["dropped_context"], 1)
+        item = ex["dropped"][0]
+        self.assertEqual(item["rule_id"], "abs-040")
+        self.assertEqual(item["reason"], "context")
+        self.assertEqual(item["signal"], "narrative")
+        self.assertEqual(item["signal_label"], "个人叙述 / 他人转述")
+        self.assertEqual(item["text"], "最快")
+        self.assertEqual((item["start"], item["end"]), (18, 20))
+        self.assertEqual(item["sentence"], text)
+        self.assertEqual((item["sentence_start"], item["sentence_end"]), (0, len(text)))
+
+    def test_narrative_variants(self) -> None:
+        for text in ("妈妈说我做的饭最好吃。", "老师夸我字写得最好。", "医生说我恢复得最好。"):
+            self.assertEqual(self.ids(text), [], text)
+
+    def test_narrative_keeps_non_narrative_first_person(self) -> None:
+        # 「我敢说」是自称而非他人转述；「我朋友说面霜最好用」缺少「得 / 的」补语
+        self.assertEqual(self.ids("我敢说这是全网最低价"), ["abs-154"])
+        self.assertEqual(self.ids("我朋友说面霜最好用"), ["abs-001"])
+
+    def test_experience_context_drops_first_person_comparison(self) -> None:
+        for text in ("这是我用过最好的面霜", "这家店的服务是我见过最好的，下次还来。", "妈妈做的菜是我吃过最好吃的。"):
+            self.assertEqual(self.ids(text), [], text)
+        ex = self.engine.explain("这是我用过最好的面霜", platforms=[])
+        self.assertEqual(ex["summary"]["dropped_context"], 1)
+        item = ex["dropped"][0]
+        self.assertEqual((item["rule_id"], item["signal"], item["signal_label"]), ("abs-001", "experience", "第一人称体验比较"))
+        # 反例：非第一人称 / 商家口吻 / 同分句营销信号
+        self.assertEqual(self.ids("我们家用过最好的面霜"), ["abs-001"])
+        self.assertEqual(self.ids("朋友用过最好的面霜"), ["abs-001"])
+        self.assertEqual(self.ids("我推荐你用最好的面霜"), ["abs-001"])
+
+    def test_comma_clause_guard_only_checks_match_clause(self) -> None:
+        # 营销信号在另一分句时不再阻止剔除（按逗号分句判定）
+        self.assertEqual(self.ids("教练说我是学得最快的，快来报名！"), [])
+        self.assertEqual(self.ids("闺蜜说我的皮肤最好，全靠这款精华"), [])
+        ex = self.engine.explain("教练说我是学得最快的，快来报名！", platforms=[])
+        self.assertEqual(ex["dropped"][0]["signal"], "narrative")
+        self.assertEqual(ex["dropped"][0]["sentence"], "教练说我是学得最快的，快来报名！")
+        # 营销信号与命中同分句时仍不剔除
+        self.assertEqual(self.ids("这款面霜是我用过最好的，敏感肌也能用"), ["abs-001"])
+
+    def test_citation_law_quote_is_dropped(self) -> None:
+        text = "《广告法》第九条规定，广告不得使用“国家级”“最高级”“最佳”等用语。"
+        self.assertEqual(self.ids(text), [])
+        ex = self.engine.explain(text, platforms=[])
+        self.assertEqual(ex["summary"]["dropped_context"], 4)
+        self.assertEqual({d["signal"] for d in ex["dropped"]}, {"citation"})
+        self.assertEqual({d["rule_id"] for d in ex["dropped"]}, {"abs-062", "abs-012", "abs-002", "abs-173"})
+        self.assertTrue(all(d["reason"] == "context" and d["sentence"] == text for d in ex["dropped"]))
+
+    def test_citation_list_and_meta_term(self) -> None:
+        # 「绝对化用语」里的「绝对」由 abs-180 的 exclude 豁免，其余由 citation 剔除
+        self.assertEqual(self.ids("绝对化用语包括“最”“第一”“国家级”等，写文案时要避开。"), [])
+        self.assertEqual(self.ids("广告法明确规定不得使用最好等极限词。"), [])
+
+    def test_citation_keeps_ad_claims(self) -> None:
+        self.assertEqual(self.ids("《广告法》规定不能用“最”字，但XX牌面霜最好用"), ["abs-001"])
+        self.assertEqual(self.ids("本产品符合国家标准，是行业最好的选择"), ["abs-001"])
+        self.assertEqual(self.ids("《广告法》规定，广告不得使用“国家级”等用语，但XX品牌是国家级认证"), ["abs-062"])
+
+    def test_context_only_applies_to_configured_categories(self) -> None:
+        # fin-001「保本」属于 finance，不参与句子语境识别
+        self.assertEqual(self.ids("我妈让我帮她看看这个理财产品，说是保本的。"), ["fin-001"])
+
+    def test_context_sentence_boundaries(self) -> None:
+        self.assertEqual(self.ids("教练说我是学得最快的。这款面霜全网最低价！"), ["abs-154"])
+        self.assertEqual(self.ids("全网最低价！教练说我是学得最快的。"), ["abs-154"])
+
+    def test_context_normalized_positions(self) -> None:
+        text = "我最近在學游泳，教練說我是他帶過學得最快的學員。"
+        self.assertEqual(self.ids(text), [])
+        ex = self.engine.explain(text, platforms=[])
+        item = ex["dropped"][0]
+        self.assertEqual(item["rule_id"], "abs-040")
+        self.assertEqual(item["signal"], "narrative")
+        self.assertEqual((item["start"], item["end"]), (18, 20))
+        self.assertEqual(item["text"], "最快")
+        self.assertEqual(item["sentence"], text)
+
+    def test_context_disabled_when_data_has_no_context(self) -> None:
+        data = {k: v for k, v in DATA.items() if k != "context"}
+        engine = adcheck.Engine(data, PDATA)
+        self.assertEqual(
+            [m["rule"]["id"] for m in engine.find_matches("教练说我是他带过学得最快的学员。")], ["abs-040"]
+        )
+
+    def test_context_cli_explain_json_and_text(self) -> None:
+        text = "我最近在学游泳，教练说我是他带过学得最快的学员。"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = adcheck.main([text, "--explain", "--format", "json", "--no-platform"])
+        self.assertEqual(code, 0)
+        payload = json.loads(buf.getvalue())
+        self.assertEqual(payload["summary"]["total"], 0)
+        ex = payload["explain"]
+        self.assertEqual(ex["schema_version"], "1.1")
+        self.assertEqual(ex["summary"]["dropped_context"], 1)
+        self.assertEqual(ex["dropped"][0]["reason"], "context")
+        self.assertEqual(ex["dropped"][0]["signal_label"], "个人叙述 / 他人转述")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = adcheck.main([text, "--explain", "--no-color", "--no-platform"])
+        out = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("未发现命中词条", out)
+        self.assertIn("句子语境 1", out)
+        self.assertIn("句子语境·个人叙述 / 他人转述", out)
+
+    def test_context_config_schema(self) -> None:
+        ctx = DATA["context"]
+        self.assertEqual(ctx["categories"], ["absolute"])
+        self.assertEqual([s["id"] for s in ctx["signals"]], ["narrative", "experience", "citation"])
+        patterns = [ctx["guard"]]
+        for sig in ctx["signals"]:
+            self.assertTrue(sig["label"])
+            for key in ("sentence_all", "sentence_any"):
+                patterns.extend(sig.get(key) or [])
+            if sig.get("near_before"):
+                patterns.append(sig["near_before"])
+        for pattern in patterns:
+            adcheck.re.compile(pattern)
+            self.assertNotIn("(?<", pattern)
+
+    def test_build_validates_context_config(self) -> None:
+        spec = importlib.util.spec_from_file_location("build_mod", ROOT / "tools" / "build.py")
+        build_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build_mod)
+        self.assertEqual(build_mod.validate_context(DATA), [])
+        bad = json.loads(json.dumps(DATA))
+        bad["context"]["signals"][0]["near_before"] = "(?<=得)最"
+        self.assertTrue(any("lookbehind" in e for e in build_mod.validate_context(bad)))
+        bad2 = json.loads(json.dumps(DATA))
+        bad2["context"]["categories"] = ["nope"]
+        self.assertTrue(any("未知类目" in e for e in build_mod.validate_context(bad2)))
+        bad3 = json.loads(json.dumps(DATA))
+        bad3["context"]["signals"][0].pop("near_before")
+        bad3["context"]["signals"][0].pop("sentence_all")
+        self.assertTrue(any("至少要有一个条件" in e for e in build_mod.validate_context(bad3)))
 
 
 if __name__ == "__main__":

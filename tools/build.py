@@ -334,6 +334,81 @@ def validate_platforms(data: dict, pdata: dict) -> list[str]:
     return errors
 
 
+def _check_context_regex(label: str, pattern: str) -> list[str]:
+    errors: list[str] = []
+    try:
+        re.compile(pattern)
+    except re.error as exc:  # noqa: PERF203
+        errors.append(f"{label} 不是合法正则: {exc}")
+    if "(?<" in pattern:
+        errors.append(f"{label} 使用了 lookbehind（浏览器兼容性要求禁止）")
+    if "\n" in pattern:
+        errors.append(f"{label} 不能包含换行")
+    return errors
+
+
+def validate_context(data: dict) -> list[str]:
+    """校验句子级语境识别配置（data.context，可选）。"""
+    errors: list[str] = []
+    ctx = data.get("context")
+    if ctx is None:
+        return errors
+    if not isinstance(ctx, dict):
+        return ["context 必须是对象"]
+    cat_ids = {c["id"] for c in data.get("categories", [])}
+    cats = ctx.get("categories")
+    if not isinstance(cats, list) or not cats:
+        errors.append("context.categories 必须是非空数组")
+    else:
+        for c in cats:
+            if c not in cat_ids:
+                errors.append(f"context.categories 引用了未知类目: {c}")
+    guard = ctx.get("guard")
+    if not isinstance(guard, str) or not guard.strip():
+        errors.append("context.guard 必须是非空正则字符串")
+    else:
+        errors.extend(_check_context_regex("context.guard", guard))
+    signals = ctx.get("signals")
+    if not isinstance(signals, list) or not signals:
+        errors.append("context.signals 必须是非空数组")
+        return errors
+    seen: set[str] = set()
+    for idx, sig in enumerate(signals):
+        if not isinstance(sig, dict):
+            errors.append(f"context.signals[{idx}] 必须是对象")
+            continue
+        sid = sig.get("id")
+        if not isinstance(sid, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", sid):
+            errors.append(f"context.signals[{idx}].id 必须形如 narrative / citation（小写字母开头，仅含小写字母、数字、下划线）")
+        elif sid in seen:
+            errors.append(f"context.signals id 重复: {sid}")
+        else:
+            seen.add(sid)
+        if not str(sig.get("label") or "").strip():
+            errors.append(f"context.signals[{idx}] 缺少 label")
+        conditions = 0
+        for key in ("sentence_all", "sentence_any"):
+            pats = sig.get(key)
+            if pats is None:
+                continue
+            if not isinstance(pats, list) or not all(isinstance(p, str) and p for p in pats):
+                errors.append(f"context.signals[{idx}].{key} 必须是非空正则字符串数组")
+                continue
+            conditions += len(pats)
+            for p in pats:
+                errors.extend(_check_context_regex(f"context.signals[{idx}].{key}", p))
+        before = sig.get("near_before")
+        if before is not None:
+            if not isinstance(before, str) or not before:
+                errors.append(f"context.signals[{idx}].near_before 必须是非空正则字符串")
+            else:
+                conditions += 1
+                errors.extend(_check_context_regex(f"context.signals[{idx}].near_before", before))
+        if conditions == 0:
+            errors.append(f"context.signals[{idx}] 至少要有一个条件（sentence_all / sentence_any / near_before）")
+    return errors
+
+
 def stats(data: dict, pdata: dict | None = None) -> str:
     by_cat = Counter(r["category"] for r in data["rules"])
     by_level = Counter(r["level"] for r in data["rules"])
@@ -411,7 +486,7 @@ def main() -> int:
     data = load_data()
     pdata = load_platforms()
     t2s = load_t2s()
-    errors = validate(data) + validate_platforms(data, pdata) + validate_t2s(t2s) + validate_vendor()
+    errors = validate(data) + validate_platforms(data, pdata) + validate_t2s(t2s) + validate_vendor() + validate_context(data)
     if errors:
         print("✗ 校验失败：")
         for e in errors[:30]:

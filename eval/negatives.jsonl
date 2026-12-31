@@ -4,7 +4,7 @@
 {"id": "neg-004", "text": "这款医用灭菌级口罩，采用环氧乙烷灭菌，独立包装。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "医疗器械/用品的灭菌工艺与等级描述", "status": "confirmed"}
 {"id": "neg-005", "text": "无痛分娩科普：硬膜外麻醉是怎么回事？", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "医学科普术语「无痛分娩」", "status": "confirmed"}
 {"id": "neg-006", "text": "这件衣服100%纯棉，穿着很舒服，洗了几次也没变形。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "服装材质成分标注，属可验证事实", "status": "confirmed"}
-{"id": "neg-007", "text": "我最近在学游泳，教练说我是他带过学得最快的学员。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "个人经历叙述，非广告承诺；当前仍误报，保留为已知残余", "status": "confirmed"}
+{"id": "neg-007", "text": "我最近在学游泳，教练说我是他带过学得最快的学员。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "个人经历叙述（他人转述 + 得字补语），非广告承诺；由句子级语境识别 narrative 剔除", "status": "confirmed"}
 {"id": "neg-008", "text": "周末去了趟国家博物馆，人挺多的，提前预约很重要。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "日常分享，参观体验", "status": "confirmed"}
 {"id": "neg-009", "text": "第一次做戚风蛋糕，居然成功了！", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "生活记录；「第一次」属语境豁免", "status": "confirmed"}
 {"id": "neg-010", "text": "我们小区附近新开了一家第一人民医院分院。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "机构名称；「第一人民医院」属语境豁免", "status": "confirmed"}
@@ -60,3 +60,9 @@
 {"id": "neg-060", "text": "朋友送了我一盆薄荷，放在窗台上长得很快。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "养花记录", "status": "confirmed"}
 {"id": "neg-061", "text": "今天的会议记录整理完了，发到群里了。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "工作记录", "status": "confirmed"}
 {"id": "neg-062", "text": "这只橘猫趴在窗台上晒太阳，睡得四仰八叉。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "宠物日常", "status": "confirmed"}
+{"id": "neg-063", "text": "《广告法》第九条规定，广告不得使用“国家级”“最高级”“最佳”等用语。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "法规引用（citation）：引述法条列举禁用词，非广告宣称", "status": "confirmed"}
+{"id": "neg-064", "text": "绝对化用语包括“最”“第一”“国家级”等，写文案时要避开。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "禁用词清单引用（citation）：元讨论，非广告宣称", "status": "confirmed"}
+{"id": "neg-065", "text": "这是我用过最好的面霜", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "第一人称体验比较（experience）：个人使用体验，非广告宣称", "status": "confirmed"}
+{"id": "neg-066", "text": "教练说我是学得最快的，快来报名！", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "逗号分句：命中在叙述分句，营销信号（快来/报名）在另一分句，guard 只看命中所在分句", "status": "confirmed"}
+{"id": "neg-067", "text": "闺蜜说我的皮肤最好，全靠这款精华", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "逗号分句：命中在叙述分句，营销信号（这款）在另一分句", "status": "confirmed"}
+{"id": "neg-068", "text": "这家店的服务是我见过最好的，下次还来。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "第一人称体验比较（experience）：个人消费体验", "status": "confirmed"}

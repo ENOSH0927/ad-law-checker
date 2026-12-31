@@ -53,3 +53,8 @@
 {"id": "pos-053", "text": "质量免检，增强记忆力", "platforms": ["jd"], "expect": {"rule_ids": ["jd-001"]}, "rationale": "平台规则：京东质量免检", "status": "confirmed"}
 {"id": "pos-054", "text": "好评返现卡，低价SKU引流", "platforms": ["pdd"], "expect": {"rule_ids": ["pdd-004"]}, "rationale": "平台规则：拼多多好评返现卡", "status": "confirmed"}
 {"id": "pos-055", "text": "扫码加微信领福利", "platforms": ["all"], "expect": {"rule_ids": ["all-001"]}, "rationale": "全平台通用：加微信导流", "status": "confirmed"}
+{"id": "pos-056", "text": "我敢说这是全网最低价", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "反例：第一人称自称（我敢说）不是他人转述，不应被 narrative 语境剔除", "status": "confirmed"}
+{"id": "pos-057", "text": "这款面霜是我用过最好的，敏感肌也能用", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "反例：命中所在分句含营销信号（这款），guard 不剔除", "status": "confirmed"}
+{"id": "pos-058", "text": "我朋友说面霜最好用", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "反例：有转述但命中词前无「得/的」补语，且无体验动词", "status": "confirmed"}
+{"id": "pos-059", "text": "我推荐你用最好的面霜", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "反例：第一人称 + 推荐，guard 与位置条件均不满足", "status": "confirmed"}
+{"id": "pos-060", "text": "本产品符合国家标准，是行业最好的选择", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "反例：提及国家标准但仍是广告宣称，不满足 citation 引用条件", "status": "confirmed"}

@@ -1,23 +1,19 @@
 {
-  "generated_at": "2026-12-31",
+  "generated_at": "2027-01-01",
   "rules_version": "0.4.0",
   "datasets": {
-    "positives.jsonl": 55,
-    "negatives.jsonl": 62,
+    "positives.jsonl": 60,
+    "negatives.jsonl": 68,
     "edge_cases.jsonl": 24
   },
-  "positives": 63,
-  "negatives": 78,
-  "fp_count": 1,
-  "fp_rate": 0.0128,
+  "positives": 68,
+  "negatives": 84,
+  "fp_count": 0,
+  "fp_rate": 0.0,
   "fn_count": 0,
   "recall": 1.0,
-  "fp_by_rule": {
-    "abs-040": 1
-  },
-  "fp_sample_ids": [
-    "neg-007"
-  ],
+  "fp_by_rule": {},
+  "fp_sample_ids": [],
   "fn_sample_ids": [],
   "note": "门禁：fp_count 不高于基线且 recall 不低于基线；更新基线需在 PR 说明原因（见 eval/README.md）。"
 }

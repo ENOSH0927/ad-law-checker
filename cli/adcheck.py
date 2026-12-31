@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import os
 import re
@@ -30,8 +31,36 @@ DEFAULT_T2S = ROOT / "data" / "t2s.json"
 LEVEL_WEIGHT = {"high": 3, "medium": 2, "low": 1}
 LEVEL_COLOR = {"high": "\x1b[1;97;41m", "medium": "\x1b[1;30;43m", "low": "\x1b[1;30;46m"}
 LEVEL_BADGE_COLOR = {"high": "\x1b[1;31m", "medium": "\x1b[33m", "low": "\x1b[36m"}
-EXPLAIN_SCHEMA_VERSION = "1.0"
+EXPLAIN_SCHEMA_VERSION = "1.1"
 EXPLAIN_LIMIT = 200  # --explain 中 dropped 明细的最大条数（超出只计数，summary.truncated=true）
+SENTENCE_DELIMS = "。！？!?；;\n\r"
+CLAUSE_DELIMS = "，,"  # guard 与 near_before 以逗号分句为界（句级标记仍看整句）
+CONTEXT_PREFIX_WINDOW = 32  # near_before 只匹配候选之前至多 32 个字符（不跨分句）
+
+
+def _sentence_spans(text: str) -> list[tuple[int, int]]:
+    """按句末标点 / 换行切分 text，返回各句 [start, end) 列表（标点归入前一句，覆盖全文）。"""
+    spans: list[tuple[int, int]] = []
+    start = 0
+    for i, ch in enumerate(text):
+        if ch in SENTENCE_DELIMS:
+            spans.append((start, i + 1))
+            start = i + 1
+    if start < len(text):
+        spans.append((start, len(text)))
+    return spans
+
+
+def _clause_spans(text: str, s_start: int, s_end: int) -> list[tuple[int, int]]:
+    """把句子 [s_start, s_end) 按中英文逗号切分为分句，返回各分句 [start, end)（不含逗号本身）。"""
+    spans: list[tuple[int, int]] = []
+    start = s_start
+    for i in range(s_start, s_end):
+        if text[i] in CLAUSE_DELIMS:
+            spans.append((start, i))
+            start = i + 1
+    spans.append((start, s_end))
+    return spans
 
 
 def enable_windows_ansi() -> None:
@@ -126,6 +155,7 @@ class Engine:
         self.rules = data.get("rules", [])
         self.compiled = self._compile(self.rules)
         self.by_id = {r["id"]: r for r in self.rules}
+        self.context = self._compile_context(data.get("context"))
         self.normalizer = TextNormalizer(t2s_path, enabled=normalize) if normalize else None
 
         platform_data = platform_data or {}
@@ -151,6 +181,84 @@ class Engine:
                 }
             )
         return compiled
+
+    @staticmethod
+    def _compile_context(config: dict | None) -> dict | None:
+        """编译 data/words.json 的 context 配置（句子级语境识别）；缺省或空信号时关闭。"""
+        if not isinstance(config, dict):
+            return None
+        signals = []
+        for item in config.get("signals") or []:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            signals.append(
+                {
+                    "id": item["id"],
+                    "label": item.get("label") or item["id"],
+                    "all": [re.compile(p, re.IGNORECASE) for p in (item.get("sentence_all") or [])],
+                    "any": [re.compile(p, re.IGNORECASE) for p in (item.get("sentence_any") or [])],
+                    "before": re.compile(item["near_before"], re.IGNORECASE) if item.get("near_before") else None,
+                }
+            )
+        if not signals:
+            return None
+        return {
+            "categories": set(config.get("categories") or []),
+            "guard": re.compile(config["guard"], re.IGNORECASE) if config.get("guard") else None,
+            "signals": signals,
+        }
+
+    def _context_sentence(
+        self,
+        scan_text: str,
+        s_start: int,
+        s_end: int,
+        cache: dict[tuple[int, int], tuple[list[dict], list[tuple[int, int]]]],
+    ) -> tuple[list[dict], list[tuple[int, int]]]:
+        """按句子缓存：返回句子级条件满足的信号列表与该句的逗号分句列表（不含 guard 判断）。"""
+        key = (s_start, s_end)
+        if key in cache:
+            return cache[key]
+        ctx = self.context
+        sentence = scan_text[s_start:s_end]
+        matched = [
+            sig
+            for sig in ctx["signals"]
+            if all(rx.search(sentence) is not None for rx in sig["all"])
+            and (not sig["any"] or any(rx.search(sentence) for rx in sig["any"]))
+        ]
+        entry = (matched, _clause_spans(scan_text, s_start, s_end))
+        cache[key] = entry
+        return entry
+
+    def _context_signal(
+        self,
+        rule: dict,
+        scan_text: str,
+        start: int,
+        spans: list[tuple[int, int]],
+        cache: dict[tuple[int, int], tuple[list[dict], list[tuple[int, int]]]],
+    ) -> tuple[dict, int, int] | None:
+        """判断候选所在句子是否属于非广告语境；命中则返回 (信号, 句子起, 句子止)，否则 None。"""
+        ctx = self.context
+        if ctx is None or rule["category"] not in ctx["categories"]:
+            return None
+        idx = bisect.bisect_right(spans, (start, len(scan_text) + 1)) - 1
+        s_start, s_end = spans[max(idx, 0)]
+        signals, clauses = self._context_sentence(scan_text, s_start, s_end, cache)
+        if not signals:
+            return None
+        cidx = bisect.bisect_right(clauses, (start, len(scan_text) + 1)) - 1
+        c_start, c_end = clauses[max(cidx, 0)]
+        clause = scan_text[c_start:c_end]
+        if ctx["guard"] is not None and ctx["guard"].search(clause):
+            return None
+        prefix = scan_text[max(c_start, start - CONTEXT_PREFIX_WINDOW):start]
+        for sig in signals:
+            if sig["before"] is not None and not sig["before"].search(prefix):
+                continue
+            return sig, s_start, s_end
+        return None
 
     @classmethod
     def from_file(
@@ -327,7 +435,9 @@ class Engine:
         if trace is not None:
             trace["candidates"] += len(candidates)
 
-        # 语境豁免
+        # 语境豁免（exclude）与句子级语境识别（context）
+        ctx_spans = _sentence_spans(scan_text) if self.context is not None else None
+        ctx_cache: dict[tuple[int, int], tuple[list[dict], list[tuple[int, int]]]] = {}
         kept = []
         for cand in candidates:
             ex = cand["exclude"]
@@ -355,6 +465,33 @@ class Engine:
                             }
                         )
                     continue
+            sig_info = (
+                self._context_signal(cand["rule"], scan_text, cand["start"], ctx_spans, ctx_cache)
+                if ctx_spans is not None
+                else None
+            )
+            if sig_info is not None:
+                sig, s_start, s_end = sig_info
+                if trace is not None:
+                    trace["dropped_context"] += 1
+                    os_, oe = orig_span(cand["start"], cand["end"])
+                    cs, ce = orig_span(s_start, s_end)
+                    record_dropped(
+                        {
+                            "rule_id": cand["rule"]["id"],
+                            "term": cand["rule"]["term"],
+                            "start": os_,
+                            "end": oe,
+                            "text": text[os_:oe],
+                            "reason": "context",
+                            "signal": sig["id"],
+                            "signal_label": sig["label"],
+                            "sentence": text[cs:ce],
+                            "sentence_start": cs,
+                            "sentence_end": ce,
+                        }
+                    )
+                continue
             kept.append(cand)
 
         # 重叠消解：更长、等级更高、更靠前优先
@@ -424,6 +561,7 @@ class Engine:
             "candidates": 0,
             "kept": 0,
             "dropped_exclude": 0,
+            "dropped_context": 0,
             "dropped_overlap": 0,
             "skipped": {"level": 0, "category": 0, "platform": 0},
             "dropped": [],
@@ -481,6 +619,7 @@ class Engine:
         dropped.sort(key=lambda d: (d["start"], d["end"], d["rule_id"], d["reason"]))
         total_dropped = (
             nat_trace["dropped_exclude"] + plat_trace["dropped_exclude"]
+            + nat_trace["dropped_context"] + plat_trace["dropped_context"]
             + nat_trace["dropped_overlap"] + plat_trace["dropped_overlap"]
         )
         if len(dropped) > EXPLAIN_LIMIT:
@@ -491,6 +630,7 @@ class Engine:
                 "candidates": nat_trace["candidates"] + plat_trace["candidates"],
                 "kept": len(kept),
                 "dropped_exclude": nat_trace["dropped_exclude"] + plat_trace["dropped_exclude"],
+                "dropped_context": nat_trace["dropped_context"] + plat_trace["dropped_context"],
                 "dropped_overlap": nat_trace["dropped_overlap"] + plat_trace["dropped_overlap"],
                 "skipped": {
                     key: nat_trace["skipped"][key] + plat_trace["skipped"][key]
@@ -753,12 +893,13 @@ def format_explain_text(explain: dict) -> str:
     lines = [
         "── 解释（--explain · 诊断视图，不构成法律结论） " + "─" * 10,
         (
-            f"候选 {s['candidates']} · 保留 {s['kept']} · 语境豁免 {s['dropped_exclude']} · 重叠消解 {s['dropped_overlap']}"
+            f"候选 {s['candidates']} · 保留 {s['kept']} · 语境豁免 {s['dropped_exclude']} · 句子语境 {s['dropped_context']}"
+            f" · 重叠消解 {s['dropped_overlap']}"
             f" · 过滤跳过：等级 {skipped['level']} / 类目 {skipped['category']} / 平台 {skipped['platform']}"
         ),
     ]
     if not explain["kept"] and not explain["dropped"]:
-        lines.append("没有候选命中，也没有被语境豁免或重叠消解的候选。")
+        lines.append("没有候选命中，也没有被语境豁免、句子语境剔除或重叠消解的候选。")
     if explain["kept"]:
         lines.append("保留：")
         for item in explain["kept"]:
@@ -773,6 +914,11 @@ def format_explain_text(explain: dict) -> str:
                 lines.append(
                     f"  [{item['scope']}] {item['rule_id']} {item['term']}  {pos}"
                     f"  语境豁免 /{item['exclude_pattern']}/  上下文：「{item['context']}」"
+                )
+            elif item["reason"] == "context":
+                lines.append(
+                    f"  [{item['scope']}] {item['rule_id']} {item['term']}  {pos}"
+                    f"  句子语境·{item.get('signal_label') or item.get('signal', '')}：「{item['sentence']}」"
                 )
             else:
                 lines.append(
@@ -1034,7 +1180,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-color", action="store_true", help="关闭终端颜色")
     parser.add_argument("--rewrite", action="store_true", help="在文本输出末尾附上自动改写稿（机器建议，需人工复核；json/md 始终包含）")
     parser.add_argument("--explain", action="store_true",
-                        help="附加解释：列出候选命中、被 exclude 语境豁免与被重叠消解的规则（诊断视图，不构成法律结论；不支持与 --format md 组合）")
+                        help="附加解释：列出候选命中、被 exclude 语境豁免、被句子语境剔除与被重叠消解的规则（诊断视图，不构成法律结论；不支持与 --format md 组合）")
     parser.add_argument("--data", help="自定义词库 JSON 路径（默认 data/words.json）")
     parser.add_argument("--platform-data", help="自定义平台规则 JSON 路径（默认 data/platforms.json）")
     parser.add_argument("--platform", action="append", metavar="ID",

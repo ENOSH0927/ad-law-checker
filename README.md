@@ -32,6 +32,7 @@
 - **误报反馈闭环**：每张命中卡片和词库词条都有「误报反馈」，自动预填词条 ID、词条、命中片段与使用渠道，跳转 GitHub Issue 表单；
 - **浏览器扩展**：网页输入框实时检测（右下角「查」悬浮球显示命中数）、侧边面板查看明细/改写稿、右键检查选中文字、弹窗粘贴检测；
 - **语境豁免**：内置「最高人民法院」「第一时间」「确保本次」「打包过程」等白名单语境，减少误报；
+- **句子级语境识别**：对绝对化用语按所在句子判断语境——他人转述 / 个人叙述（「教练说我是他带过学得最快的学员」）、第一人称体验比较（「这是我用过最好的面霜」）与法规 / 标准 / 禁用词清单引用（「《广告法》规定不得使用“最佳”等用语」）不再误报；营销信号按逗号分句判断（「这款面霜是我用过最好的，敏感肌也能用」仍命中，「教练说我是学得最快的，快来报名！」不再命中）。网页版、扩展、CLI 三端引擎一致，配置与边界见 [docs/sentence-context.md](docs/sentence-context.md)；
 - **重叠消解**：同一位置命中多个词条时，优先展示更长、风险更高的那一个（如「全网最低价」不会再拆出「最低价」）；
 - **词库浏览器**：网页内可按「广告法词库 / 平台规则」切换，按类目浏览、搜索全部 971 条规则（832 条广告法 + 139 条平台规则），点击查看替换建议、依据来源、豁免与边界说明；
 - **命令行版**：支持 `text / json / md` 输出、按等级与类目筛选、`--platform` 选择平台、`--fail-on` 退出码、`--rewrite` 改写稿。
@@ -117,7 +118,7 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 | --- | --- |
 | `--format text\|json\|md` | 输出格式，默认 `text` |
 | `--rewrite` | 在文本输出末尾附自动改写稿（`json` / `md` 始终包含） |
-| `--explain` | 附加诊断解释：列出候选命中、被 `exclude` 语境豁免与被重叠消解的规则（仅 `text` / `json` 可用，不支持 `--format md`；诊断视图，不构成法律结论） |
+| `--explain` | 附加诊断解释：列出候选命中、被 `exclude` 语境豁免、被句子语境剔除与被重叠消解的规则（仅 `text` / `json` 可用，不支持 `--format md`；诊断视图，不构成法律结论） |
 | `--min-level low\|medium\|high` | 只检测不低于该等级的规则，默认 `low` |
 | `--category ID` | 只检测指定类目，可重复指定（可选广告法类目或平台类目）；用 `--list-categories` 查看全部 ID |
 | `--platform ID` | 只检测指定平台规则，可重复或逗号分隔（如 `--platform xiaohongshu,taobao`）；`all` 全部平台（默认），`none` 同 `--no-platform` |
@@ -170,9 +171,9 @@ python cli/adcheck.py --file 文案.txt --fail-on high
 
 | 步骤 | 预期结果 |
 | --- | --- |
-| `python -m unittest discover -s tests -v` | 全部通过（当次为 59 条，当前全量 81 条） |
+| `python -m unittest discover -s tests -v` | 全部通过（当次为 59 条，当前全量 96 条） |
 | `python tools/build.py --check` | 校验通过，生成文件已同步 |
-| `node --test tests/engine.test.mjs` | 26 条全部通过 |
+| `node --test tests/engine.test.mjs` | 29 条全部通过 |
 | `node tools/gen_t2s.mjs --check` | `data/t2s.json` 已同步 |
 
 手工场景（示例文案「这款面霜全网最好用，7天见效」，配合 `--no-platform` 只验证广告法词库，应命中「最好」与「7天见效」共 2 处高风险）：
@@ -204,8 +205,8 @@ python cli/adcheck.py "最高人民法院发布指导意见，全网最低价" -
 python cli/adcheck.py "最高人民法院发布指导意见，全网最低价" --explain --format json --no-platform
 ```
 
-- 输出候选总数、保留、语境豁免（`exclude`）、重叠消解与过滤跳过（等级 / 类目 / 平台）计数，并列出保留与被排除 / 消解的规则、位置、上下文与 `winner`；`dropped` 明细最多 200 条（超出 `summary.truncated=true`）。
-- 不改匹配结果与默认输出；`--format json` 时在顶层增加 `explain` 对象（`schema_version: "1.0"`），字段定义见 [docs/explain-schema.md](docs/explain-schema.md)。
+- 输出候选总数、保留、语境豁免（`exclude`）、句子语境、重叠消解与过滤跳过（等级 / 类目 / 平台）计数，并列出保留与被排除 / 消解的规则、位置、上下文与 `winner`；`dropped` 明细最多 200 条（超出 `summary.truncated=true`）。
+- 不改匹配结果与默认输出；`--format json` 时在顶层增加 `explain` 对象（`schema_version: "1.1"`），字段定义见 [docs/explain-schema.md](docs/explain-schema.md)。
 - `--format md --explain` 不支持，返回退出码 `2`；`--fail-on` 语义不变。仅命令行（Python 引擎）实现，JS 引擎与网页版 / 扩展不在本期范围。
 
 ### 误报评测集（`eval/`）
@@ -216,9 +217,9 @@ python tools/eval_fp.py --format json       # 机器可读结果
 python tools/eval_fp.py --update-baseline   # 更新 eval/baseline.json（需在 PR 说明原因）
 ```
 
-- 语料：`eval/positives.jsonl`（55 条，覆盖 11 个广告法类目、12 条正则规则、10 个平台 + 全平台通用）、`eval/negatives.jsonl`（62 条）、`eval/edge_cases.jsonl`（24 条：`exclude` 豁免、平台差异、繁简 / 全角、`--no-normalize` 对照），字段与标注规范见 [eval/README.md](eval/README.md)。
+- 语料：`eval/positives.jsonl`（60 条，覆盖 11 个广告法类目、12 条正则规则、10 个平台 + 全平台通用）、`eval/negatives.jsonl`（68 条）、`eval/edge_cases.jsonl`（24 条：`exclude` 豁免、平台差异、繁简 / 全角、`--no-normalize` 对照），字段与标注规范见 [eval/README.md](eval/README.md)。
 - 指标：`fp_count / fp_rate / fn_count / recall / fp_by_rule`；门禁为「不劣于基线」（`fp_count ≤ baseline.fp_count` 且 `recall ≥ baseline.recall`），随 `tests/test_eval_gate.py` 在 `unittest discover` 中自动运行。
-- 当前结果：修复 5 条误报（`abs-078` 封神、`med-001` 治愈、`med-053` 灭菌、`med-065` 无痛、`abs-186` 100% 材质标注）后，`fp_count` 6 → 1（残余 `abs-040` 最快 1 条，fp_rate 1.28%），`recall` 100%。
+- 当前结果：修复 5 条误报（`abs-078` 封神、`med-001` 治愈、`med-053` 灭菌、`med-065` 无痛、`abs-186` 100% 材质标注）后 `fp_count` 6 → 1；句子级语境识别再消除残余的 `neg-007`（`abs-040` 最快），并新增 `neg-063`～`neg-068`（法规 / 清单引用、第一人称体验、逗号分句）与反例正样本 `pos-056`～`pos-060` 防止过度剔除。当前 `fp_count` 0、`fp_rate` 0.00%、`recall` 100%。
 
 ## 繁简与全角归一化（v0.4.0）
 
@@ -307,6 +308,21 @@ python tools/eval_fp.py --update-baseline   # 更新 eval/baseline.json（需在
 
 如果你发现新的误报，欢迎用命中卡片上的「误报反馈」提交 Issue，或按 [CONTRIBUTING.md](CONTRIBUTING.md) 提交 PR 补充 `exclude` 正则。
 
+### 句子级语境识别（`context` 字段）
+
+`exclude` 只能看命中前后约 10 个字符，处理不了「整句都不是广告」的情况。`data/words.json` 的 `context` 配置在 `exclude` 之后、重叠消解之前做一层句子级判断，**只作用于 `absolute`（绝对化用语）类目**：
+
+| 信号 | 判定条件（须同时满足） | 示例（不再命中） |
+| --- | --- | --- |
+| `narrative` 个人叙述 / 他人转述 | 句子含第一人称「我 / 俺 / 本人」；含他人主语 + 说 / 夸 / 称 / 认为 / 觉得 / 评价 / 讲；命中词前是「得」或「的 + 至多 3 字」 | 「教练说我是他带过学得最快的学员。」 |
+| `experience` 第一人称体验比较 | 句子含第一人称「我 / 俺 / 本人」；命中词前是「我 + 至多 4 字 + 见过 / 用过 / 吃过 / 喝过 / 去过 / 看过 / 听过 / 试过 / 遇到 / 认识 / 听说 / 买过 / 住过 / 亲测 / 实测 + 至多 4 字」 | 「这是我用过最好的面霜」「这家店的服务是我见过最好的，下次还来。」 |
+| `citation` 法规 / 标准 / 禁用词清单引用 | 句子含广告法 / 国家标准 / 禁用词等标记；命中词紧跟「不得 / 禁止 / 禁用」等（8 字内）、引号内，或「清单 / 包括 / 例如」等列举词（12 字内） | 「《广告法》第九条规定，广告不得使用“国家级”“最高级”“最佳”等用语。」 |
+
+- **防误剔（guard，按逗号分句判断）**：命中词所在分句（按中英文逗号切分）出现营销信号（推荐 / 购买 / 报名 / 这款 / 我们 / 本店 / 快来 / 保证 / 承诺 等）时不剔除，所以「这款面霜是我用过最好的，敏感肌也能用」「我推荐你用最好的面霜」「我们家用过最好的面霜」仍会命中；营销信号在**另一分句**时不再阻止剔除，所以「教练说我是学得最快的，快来报名！」「闺蜜说我的皮肤最好，全靠这款精华」不再命中。
+- **明确不剔除**：「我敢说这是全网最低价」（自称，无体验动词）、「我朋友说面霜最好用」（转述但命中词前无「得 / 的」补语）、「朋友用过最好的面霜」（非第一人称）、提及标准但仍是宣称（「本产品符合国家标准，是行业最好的选择」）。
+- **实现**：句子按 `。！？!?；;` 与换行切分，分句按 `，,` 切分（句级标记看整句，guard 与位置条件看分句）；Python（`cli/adcheck.py`）与 JS（`src/engine.js`）实现同一套逻辑；`--explain` 的 `summary.dropped_context` 与 `reason=context` 可查看被剔除的规则、信号与整句。配置结构与扩展方式见 [docs/sentence-context.md](docs/sentence-context.md)。
+- 另外，`abs-180`「绝对」新增 `exclude: 绝对化`，避免「绝对化用语」这一元术语被当作绝对化宣称。
+
 ## 数据来源与法律依据
 
 每条广告法规则通过类目的 `source_ids` 关联到 `meta.sources` 中的结构化来源（含发布机关、发布日期、施行/实施日期、官方链接与要点说明）。当前共 **11 项**（广告法）；平台规则另有 **33 项**平台官方来源，见 `data/platforms.json` 的 `sources`，每条平台规则通过 `source_ids` 引用：
@@ -341,9 +357,9 @@ python tools/eval_fp.py --update-baseline   # 更新 eval/baseline.json（需在
 python tools/build.py                        # 校验词库并同步 index.html 与 extension/（含内嵌 opencc-js、vendor 副本与许可证）
 python tools/build.py --check                # 只校验 + 检查同步（CI 用）
 node tools/gen_t2s.mjs --check               # 检查 data/t2s.json 与 opencc-js 生成结果是否同步（CI 用）
-python -m unittest discover -s tests -v      # 运行 81 个 Python 单元测试（含 --explain 与评测集门禁）
+python -m unittest discover -s tests -v      # 运行 96 个 Python 单元测试（含 --explain、句子语境与评测集门禁）
 python tools/eval_fp.py                      # 运行误报评测集（指标 / FP 明细 / 门禁）
-node --test tests/engine.test.mjs            # 运行 26 个 Node 引擎测试
+node --test tests/engine.test.mjs            # 运行 29 个 Node 引擎测试
 npm ci && npm run test:browser               # 浏览器冒烟测试（Playwright 仅开发依赖，需先 npx playwright install chromium 或本机 Edge/Chrome）
 ```
 
@@ -353,6 +369,7 @@ npm ci && npm run test:browser               # 浏览器冒烟测试（Playwrigh
 
 见 [CHANGELOG.md](CHANGELOG.md)。
 
+- **未发布（2027-01-01）**：句子级语境识别（`data/context`）——按句剔除他人转述 / 个人叙述、第一人称体验比较与法规 / 清单引用中的绝对化用语，营销信号 guard 按逗号分句防误剔；Python 与 JS 引擎同步实现，`--explain` 升至 schema 1.1（`dropped_context` / `reason=context`）；评测集 `fp_count` 1 → 0、`recall` 100%；`abs-180` 补充 `exclude: 绝对化`。
 - **v0.4.0**：文本归一化——引入并内置 `opencc-js`（MIT / Apache-2.0）做繁体、异体字转简体，配套全角字母数字/符号转半角（保留中文全角标点）；网页版、扩展、CLI 三端统一；命中位置映射回原文，改写捕获组按归一化文本展开；新增 `THIRD_PARTY_NOTICES.md`、`data/t2s.json`、`tools/gen_t2s.mjs`、`--no-normalize` 与 Playwright 浏览器冒烟测试。
 - **v0.3.0**：多平台规则包（10 个平台、139 条平台规则、33 项平台来源）；网页版/扩展/CLI 平台选择与平台报告；扩展站点自动识别。
 - **v0.2.0**：浏览器扩展；结构化证据链与误报反馈闭环；481 条替换建议、自动改写稿、Markdown 审稿报告。

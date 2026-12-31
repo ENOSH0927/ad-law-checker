@@ -156,7 +156,7 @@ class EvalGateTest(unittest.TestCase):
         payload = eval_fp.build_baseline(result, DATA)
         self.assertEqual(payload["fp_count"], result["summary"]["fp_count"])
         self.assertEqual(payload["fp_sample_ids"], sorted(s["id"] for s in result["fp_samples"]))
-        self.assertEqual(payload["datasets"]["negatives.jsonl"], 62)
+        self.assertEqual(payload["datasets"]["negatives.jsonl"], 68)
         self.assertEqual(payload["datasets"]["edge_cases.jsonl"], 24)
 
 

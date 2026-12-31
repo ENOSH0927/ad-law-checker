@@ -325,3 +325,35 @@ test('v0.4 normalize:false 可关闭归一化，且不依赖 OpenCC', () => {
   assert.equal(standalone.normalizer.enabled, true);
   assert.equal(standalone.normalizer.opencc, false);
 });
+test('句子级语境识别：叙述 / 体验 / 引用类绝对化用语剔除', () => {
+  assert.deepEqual(engine.findMatches('我最近在学游泳，教练说我是他带过学得最快的学员。'), []);
+  assert.deepEqual(engine.findMatches('《广告法》第九条规定，广告不得使用“国家级”“最高级”“最佳”等用语。'), []);
+  assert.deepEqual(engine.findMatches('绝对化用语包括“最”“第一”“国家级”等，写文案时要避开。'), []);
+  // 第一人称体验比较（experience）与逗号分句（guard 只看命中所在分句）
+  assert.deepEqual(engine.findMatches('这是我用过最好的面霜'), []);
+  assert.deepEqual(engine.findMatches('这家店的服务是我见过最好的，下次还来。'), []);
+  assert.deepEqual(engine.findMatches('教练说我是学得最快的，快来报名！'), []);
+  assert.deepEqual(engine.findMatches('闺蜜说我的皮肤最好，全靠这款精华'), []);
+  // 繁体归一化后仍按句子语境剔除，且命中位置映射回原文
+  assert.deepEqual(openEngine.findMatches('我最近在學游泳，教練說我是他帶過學得最快的學員。'), []);
+});
+
+test('句子级语境识别：反例（自称 / 同分句营销信号 / 无补语 / 引用后转折）仍命中', () => {
+  const ids = (t) => engine.findMatches(t).map((m) => m.rule.id);
+  assert.deepEqual(ids('我敢说这是全网最低价'), ['abs-154']);
+  assert.deepEqual(ids('我朋友说面霜最好用'), ['abs-001']);
+  assert.deepEqual(ids('这款面霜是我用过最好的，敏感肌也能用'), ['abs-001']);
+  assert.deepEqual(ids('我们家用过最好的面霜'), ['abs-001']);
+  assert.deepEqual(ids('朋友用过最好的面霜'), ['abs-001']);
+  assert.deepEqual(ids('我推荐你用最好的面霜'), ['abs-001']);
+  assert.deepEqual(ids('《广告法》规定不能用“最”字，但XX牌面霜最好用'), ['abs-001']);
+  assert.deepEqual(ids('本产品符合国家标准，是行业最好的选择'), ['abs-001']);
+});
+
+test('句子级语境识别：仅作用于 absolute 类目，且缺少 context 配置时关闭', () => {
+  assert.deepEqual(engine.findMatches('我妈让我帮她看看这个理财产品，说是保本的。').map((m) => m.rule.id), ['fin-001']);
+  const noCtx = Object.assign({}, DATA);
+  delete noCtx.context;
+  const legacy = ADCheckEngine.create(noCtx, PDATA);
+  assert.deepEqual(legacy.findMatches('教练说我是他带过学得最快的学员。').map((m) => m.rule.id), ['abs-040']);
+});

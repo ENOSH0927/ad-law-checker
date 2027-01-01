@@ -41,9 +41,9 @@ class LibraryTest(unittest.TestCase):
 
     def test_meta_and_counts(self) -> None:
         self.assertEqual(DATA["meta"]["rule_count"], len(self.rules))
-        self.assertEqual(DATA["meta"]["version"], "0.5.0")
-        self.assertEqual(PDATA["meta"]["version"], "0.5.0")
-        self.assertEqual(IDATA["meta"]["version"], "0.5.0")
+        self.assertEqual(DATA["meta"]["version"], "0.6.0")
+        self.assertEqual(PDATA["meta"]["version"], "0.6.0")
+        self.assertEqual(IDATA["meta"]["version"], "0.6.0")
         self.assertGreaterEqual(len(self.rules), 300, "词库至少应有 300 条规则")
         self.assertIn("不构成法律意见", DATA["meta"]["disclaimer"])
         self.assertTrue(DATA["meta"]["sources"])
@@ -140,7 +140,7 @@ class LibraryTest(unittest.TestCase):
         ind_js = (ext / "industries.js").read_text(encoding="utf-8")
         self.assertIn("window.ADCHECK_INDUSTRIES = " + ipayload + ";", ind_js)
         manifest = json.loads((ext / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.5.0")
+        self.assertEqual(manifest["version"], "0.6.0")
         self.assertEqual(
             manifest["content_scripts"][0]["js"],
             ["vendor/opencc-js/t2cn.js", "engine.js", "data.js", "platforms.js", "industries.js", "content.js"],
@@ -216,6 +216,15 @@ class EngineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.engine = adcheck.Engine(DATA, PDATA)
+
+    def test_spaced_han(self):
+        raw = "全 網·最\u200b低-價"
+        text = "🎉" + raw + "！"
+        m = self.engine.find_matches(text)[0]
+        self.assertEqual((m["text"], m["matched_text"], text[m["start"]:m["end"]]), (raw, "全网最低价", raw))
+        for s in ["最\n高", "最，高", "最    高", "最 高 人民法院", "第 一时间"]:
+            self.assertFalse(self.engine.find_matches(s), s)
+        self.assertFalse(adcheck.Engine(DATA, PDATA, normalize=False).find_matches("最·高"))
 
     def terms(self, text: str, **kw) -> list[str]:
         return [m["text"] for m in self.engine.find_matches(text, **kw)]
@@ -614,7 +623,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("absolute", out)
         code, out = self.run_cli(["--version"])
         self.assertEqual(code, 0)
-        self.assertIn("v0.5.0", out)
+        self.assertIn("v0.6.0", out)
         self.assertIn("10 个平台", out)
         self.assertIn("9 个行业模式", out)
 
@@ -625,7 +634,7 @@ class CliTest(unittest.TestCase):
 
 class IndustryDataTest(unittest.TestCase):
     def test_industries_meta_and_schema(self) -> None:
-        self.assertEqual(IDATA["meta"]["version"], "0.5.0")
+        self.assertEqual(IDATA["meta"]["version"], "0.6.0")
         self.assertEqual(IDATA["meta"]["updated"], "2027-01-01")
         industries = IDATA["industries"]
         self.assertEqual(IDATA["meta"]["industry_count"], len(industries))
@@ -864,19 +873,19 @@ class ActionAndDocsTest(unittest.TestCase):
     def test_versions_consistent(self) -> None:
         pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
         lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "0.5.0")
-        self.assertEqual(lock["version"], "0.5.0")
-        self.assertEqual(lock["packages"][""]["version"], "0.5.0")
+        self.assertEqual(pkg["version"], "0.6.0")
+        self.assertEqual(lock["version"], "0.6.0")
+        self.assertEqual(lock["packages"][""]["version"], "0.6.0")
         manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.5.0")
+        self.assertEqual(manifest["version"], "0.6.0")
         cli_src = (ROOT / "cli" / "adcheck.py").read_text(encoding="utf-8")
         self.assertIn("industries.json", cli_src)
-        self.assertEqual(DATA["meta"]["version"], "0.5.0")
+        self.assertEqual(DATA["meta"]["version"], "0.6.0")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v0.5.0", readme)
+        self.assertIn("v0.6.0", readme)
         self.assertIn("GitHub Action", readme)
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("0.5.0", changelog)
+        self.assertIn("0.6.0", changelog)
 
     def test_index_ui_has_v05_controls(self) -> None:
         html = HTML_PATH.read_text(encoding="utf-8")

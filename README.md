@@ -2,7 +2,7 @@
 
 > 也常被叫作「极限词雷达」：粘贴文案或在网页输入框里直接输入，本地标出风险词、给出替换建议、自动改写稿与法律依据；除国家广告法词库外，还内置 10 个中国主流内容与电商平台的规则包、9 个行业模式、自定义词库与批量检测，并能自动识别繁体、异体与全角写法。网页版与扩展离线自包含、**文案不上传**。
 
-![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![industries](https://img.shields.io/badge/行业模式-9%20个(%2B49%20条专项)-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.5.0-E4572E) [![action](https://img.shields.io/badge/GitHub-Action-1E1B17)](action.yml) [![deps](https://img.shields.io/badge/运行时依赖-1%20个已内置(opencc--js)-2F6B62)](THIRD_PARTY_NOTICES.md) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
+![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![industries](https://img.shields.io/badge/行业模式-9%20个(%2B49%20条专项)-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.6.0-E4572E) [![action](https://img.shields.io/badge/GitHub-Action-1E1B17)](action.yml) [![deps](https://img.shields.io/badge/运行时依赖-1%20个已内置(opencc--js)-2F6B62)](THIRD_PARTY_NOTICES.md) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
 
 ![页面截图](docs/screenshot.png)
 
@@ -260,7 +260,7 @@ python tools/eval_fp.py --update-baseline   # 更新 eval/baseline.json（需在
 - **归一化只用于扫描，结果仍落在原文上**：`start / end / text` 始终指向原文（高亮显示「全網最低價」而不是替换成简体）；命中卡片会附带一行「归一化后命中：全网最低价」，JSON 中对应 `normalized_text` 字段；改写稿优先用归一化后的命中文本展开正则捕获组（如「原價５９９，今天現價１９９」→「活动价 199 元（优惠真实、规则清晰）」）。
 - **只转全角字母、数字与常见符号**（如 `０-９`、`Ａ-Ｚ`、`ａ-ｚ`、`％`、`＋`、`－`、`．`、`／`、`＝`、`＠`、`＿` 和全角空格），**保留中文全角标点**（`，。！？：；（）` 等），避免把「距地铁站步行5分钟，20分钟…」里的逗号改成半角后改变正则排除语境。
 - **可关闭**：CLI 使用 `--no-normalize` 关闭；引擎 API 使用 `ADCheckEngine.create(data, platformData, { normalize: false })` 或 `Engine(data, platformData, normalize=False)`；未加载 `opencc-js` 时网页引擎仍会做全角转半角。
-- **边界**：当前只做繁体 / 异体 / 全角归一化；谐音、拆字、间隔符号、拼音缩写等规避写法尚未处理（见路线图）。`opencc-js` 的许可证与分发说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **边界**：v0.6.0 起，默认对至少两个汉字的纯汉字词条补查间隔写法。例如「全 網·最_低-價」命中「全网最低价」，高亮和改写覆盖原文中的间隔。相邻汉字间可有 1 至 3 个普通空格、全角空格、不换行空格、`·`、`*`、`_`、`-` 或零宽字符（U+200B–200D、U+2060、U+FEFF）。不跨换行、逗号或句号，不拼接正则规则。普通分词也可能触发提示，请结合原文复核。CLI 用 `--no-normalize` 可关闭全部归一化。谐音、拆字、拼音缩写等规避写法尚未处理（见路线图）。`opencc-js` 的许可证与分发说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 平台规则包（v0.3.0）
 
@@ -369,7 +369,7 @@ jobs:
 
 ## 词库
 
-当前版本 **v0.5.0**（更新于 2027-01-01），共 **971 条基础规则**：广告法词库 **832 条** + 平台规则 **139 条**；另有 **9 个行业模式、49 条行业专项规则**（仅在对应行业模式下启用，不计入基础 971 条）。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。v0.5.0 未改动基础规则条数，新增行业模式、自定义词库、批量检测与 GitHub Action。
+当前版本 **v0.6.0**（更新于 2027-01-01），共 **971 条基础规则**：广告法词库 **832 条** + 平台规则 **139 条**；另有 **9 个行业模式、49 条行业专项规则**（仅在对应行业模式下启用，不计入基础 971 条）。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。v0.5.0 未改动基础规则条数，新增行业模式、自定义词库、批量检测与 GitHub Action。
 
 | 类目 | 规则数 | 正则 | 替换建议 | 典型示例 |
 | --- | ---: | ---: | ---: | --- |
@@ -489,7 +489,8 @@ npm ci && npm run test:browser               # 浏览器冒烟测试（Playwrigh
 - [x] 支持导入自定义词库 / 行业模式（只显示相关类目，v0.5.0）
 - [x] 批量检测多个文件 / 目录，输出汇总报告（v0.5.0）
 - [x] GitHub Action 发布前文案检查（v0.5.0）
-- [ ] 谐音、拆字、间隔符号等「绕过写法」识别
+- [x] 汉字词条间隔符号与零宽字符检测（v0.6.0）
+- [ ] 谐音、拆字等「绕过写法」识别
 - [ ] 词库版本化与逐条规则变更记录
 - [x] 更多类目：酒类、母婴、招聘、医疗器械（v0.5.0 行业专项规则）
 

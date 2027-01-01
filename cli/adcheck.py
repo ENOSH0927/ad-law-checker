@@ -741,6 +741,18 @@ class Engine:
             return []
         min_w = LEVEL_WEIGHT[min_level]
         cat_set = set(categories) if categories else None
+        # 补充扫描保留原文坐标，正则和含空格词条仍按原文匹配。
+        gap = re.compile(r"[\u3400-\u9fff][ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3}(?=[\u3400-\u9fff])")
+        offsets = []
+        cursor = 0
+        compact = ""
+        if use_norm:
+            for hit in gap.finditer(scan_text):
+                offsets.extend(range(cursor, hit.start() + 1))
+                cursor = hit.end()
+            if cursor:
+                offsets.extend(range(cursor, len(scan_text)))
+                compact = "".join(scan_text[i] for i in offsets)
         lower_text = scan_text.lower()
         candidates = []
 
@@ -772,6 +784,14 @@ class Engine:
                 term = item["lower"]
                 if not term:
                     continue
+                if compact and re.fullmatch(r"[\u3400-\u9fff]{2,}", term):
+                    pos = compact.find(term)
+                    while pos >= 0:
+                        left, right = offsets[pos], offsets[pos + len(term) - 1] + 1
+                        if right - left > len(term):
+                            candidates.append({"start": left, "end": right, "rule": rule,
+                                               "exclude": item["exclude"], "compact_term": term})
+                        pos = compact.find(term, pos + 1)
                 start = 0
                 while True:
                     idx = lower_text.find(term, start)
@@ -801,7 +821,7 @@ class Engine:
                 ctx_start = max(0, cand["start"] - 10)
                 ctx_end = min(len(scan_text), cand["end"] + 12)
                 ctx = scan_text[ctx_start:ctx_end]
-                if ex.search(ctx):
+                if ex.search(ctx) or (compact and ex.search(gap.sub(lambda m: m[0][0], ctx))):
                     if trace is not None:
                         trace["dropped_exclude"] += 1
                         os_, oe = orig_span(cand["start"], cand["end"])
@@ -887,7 +907,7 @@ class Engine:
         chosen.sort(key=lambda c: c["start"])
         for m in chosen:
             ns, ne = m["start"], m["end"]
-            matched = scan_text[ns:ne]
+            matched = m.pop("compact_term", None) or scan_text[ns:ne]
             if starts is not None and ends is not None:
                 m["start"], m["end"] = starts[ns], ends[ne - 1]
             m["text"] = text[m["start"]: m["end"]]

@@ -506,6 +506,18 @@
         platformSet = {};
         opts.platforms.forEach(function (p) { platformSet[p] = true; });
       }
+      // 仅补查纯汉字字面量。原扫描仍处理自定义空格词条及正则。
+      var gap = /[\u3400-\u9fff][ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3}(?=[\u3400-\u9fff])/g;
+      var compact = '', offsets = [], cursor = 0, hit;
+      while (useNorm && (hit = gap.exec(scanText))) {
+        compact += scanText.slice(cursor, hit.index + 1);
+        while (cursor <= hit.index) offsets.push(cursor++);
+        cursor = gap.lastIndex;
+      }
+      if (cursor) {
+        compact += scanText.slice(cursor);
+        while (cursor < scanText.length) offsets.push(cursor++);
+      }
       var lowerText = scanText.toLowerCase();
       var candidates = [];
       var i, c, idx, from, m, re;
@@ -523,6 +535,16 @@
         }
         if (!c.isRegex) {
           if (!c.lower) continue;
+          if (compact && /^[\u3400-\u9fff]{2,}$/.test(c.lower)) {
+            from = 0;
+            while ((idx = compact.indexOf(c.lower, from)) !== -1) {
+              var left = offsets[idx], right = offsets[idx + c.lower.length - 1] + 1;
+              if (right - left > c.lower.length) {
+                candidates.push({ start: left, end: right, rule: c.rule, excludeRe: c.excludeRe, compactTerm: c.lower });
+              }
+              from = idx + 1;
+            }
+          }
           from = 0;
           while ((idx = lowerText.indexOf(c.lower, from)) !== -1) {
             candidates.push({ start: idx, end: idx + c.lower.length, rule: c.rule, excludeRe: c.excludeRe });
@@ -545,7 +567,7 @@
         var cand = candidates[i];
         if (cand.excludeRe) {
           var ctx = scanText.slice(Math.max(0, cand.start - 10), Math.min(scanText.length, cand.end + 12));
-          if (cand.excludeRe.test(ctx)) continue;
+          if (cand.excludeRe.test(ctx) || (compact && cand.excludeRe.test(ctx.replace(gap, function (s) { return s[0]; })))) continue;
         }
         if (ctxSpans && contextSignal(cand.rule, scanText, cand.start, ctxSpans, ctxCache)) continue;
         kept.push(cand);
@@ -571,7 +593,8 @@
       chosen.sort(function (a, b) { return a.start - b.start; });
       chosen.forEach(function (h) {
         var ns = h.start, ne = h.end;
-        var matched = scanText.slice(ns, ne);
+        var matched = h.compactTerm || scanText.slice(ns, ne);
+        delete h.compactTerm;
         if (norm) { h.start = norm.startMap[ns]; h.end = norm.endMap[ne - 1]; }
         h.text = text.slice(h.start, h.end);
         h.matchedText = matched;

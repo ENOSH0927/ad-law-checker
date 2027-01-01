@@ -22,9 +22,9 @@ const DEMO = '姐妹们冲！这款「焕颜修护精华」是药妆级配方，
   '无刺激、零添加，100%安全，闭眼入不踩雷～';
 
 test('词库与版本信息', () => {
-  assert.equal(engine.meta.version, '0.5.0');
-  assert.equal(PDATA.meta.version, '0.5.0');
-  assert.equal(IDATA.meta.version, '0.5.0');
+  assert.equal(engine.meta.version, '0.6.0');
+  assert.equal(PDATA.meta.version, '0.6.0');
+  assert.equal(IDATA.meta.version, '0.6.0');
   assert.equal(engine.rules.length, engine.meta.rule_count);
   assert.ok(engine.rules.filter((r) => r.rewrite).length >= 400);
   assert.ok(engine.categories.every((c) => Array.isArray(c.source_ids) && c.source_ids.length && c.exemption));
@@ -443,4 +443,15 @@ test('句子级语境识别：仅作用于 absolute 类目，且缺少 context �
   delete noCtx.context;
   const legacy = ADCheckEngine.create(noCtx, PDATA);
   assert.deepEqual(legacy.findMatches('教练说我是他带过学得最快的学员。').map((m) => m.rule.id), ['abs-040']);
+});
+
+test('汉字间隔检测保留原文范围和语境豁免', () => {
+  const raw = '全 網·最\u200b低-價';
+  const text = '🎉' + raw + '！';
+  const [m] = openEngine.findMatches(text);
+  assert.deepEqual([m.text, m.matchedText, text.slice(m.start, m.end)], [raw, '全网最低价', raw]);
+  for (const s of ['最\n高', '最，高', '最    高', '最 高 人民法院', '第 一时间']) {
+    assert.deepEqual(openEngine.findMatches(s), [], s);
+  }
+  assert.deepEqual(openEngine.findMatches('最·高', { normalize: false }), []);
 });

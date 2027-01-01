@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """误报评测集运行器：python tools/eval_fp.py [--format text|json] [--update-baseline]
 
-读取 eval/positives.jsonl、eval/negatives.jsonl、eval/edge_cases.jsonl（仅 status=confirmed 的样本），
+读取 eval/positives.jsonl、eval/negatives.jsonl、eval/edge_cases.jsonl、eval/review.jsonl（仅 status=confirmed 的样本），
 复用 cli/adcheck.py 的 Engine 计算：
 
 - fp_count / fp_rate：负样本（expect.no_hit）中命中任意规则的样本数与比例；
@@ -27,7 +27,7 @@ EVAL_DIR = ROOT / "eval"
 DATA_PATH = ROOT / "data" / "words.json"
 PLATFORMS_PATH = ROOT / "data" / "platforms.json"
 BASELINE_PATH = EVAL_DIR / "baseline.json"
-DATASETS = ("positives.jsonl", "negatives.jsonl", "edge_cases.jsonl")
+DATASETS = ("positives.jsonl", "negatives.jsonl", "edge_cases.jsonl", "review.jsonl")
 
 
 def _load_adcheck():
@@ -189,11 +189,7 @@ def build_baseline(result: dict, data: dict | None = None) -> dict:
     return {
         "generated_at": date.today().isoformat(),
         "rules_version": (data.get("meta") or {}).get("version", ""),
-        "datasets": {
-            "positives.jsonl": sum(1 for s in load_samples() if s.get("_set") == "positives.jsonl"),
-            "negatives.jsonl": sum(1 for s in load_samples() if s.get("_set") == "negatives.jsonl"),
-            "edge_cases.jsonl": sum(1 for s in load_samples() if s.get("_set") == "edge_cases.jsonl"),
-        },
+        "datasets": dict(Counter(s["_set"] for s in load_samples())),
         "positives": summary["positives"],
         "negatives": summary["negatives"],
         "fp_count": summary["fp_count"],

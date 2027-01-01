@@ -22,9 +22,9 @@ const DEMO = '姐妹们冲！这款「焕颜修护精华」是药妆级配方，
   '无刺激、零添加，100%安全，闭眼入不踩雷～';
 
 test('词库与版本信息', () => {
-  assert.equal(engine.meta.version, '0.7.1');
-  assert.equal(PDATA.meta.version, '0.7.1');
-  assert.equal(IDATA.meta.version, '0.7.1');
+  assert.equal(engine.meta.version, '0.8.0');
+  assert.equal(PDATA.meta.version, '0.8.0');
+  assert.equal(IDATA.meta.version, '0.8.0');
   assert.equal(engine.rules.length, engine.meta.rule_count);
   assert.ok(engine.rules.filter((r) => r.rewrite).length >= 400);
   assert.ok(engine.categories.every((c) => Array.isArray(c.source_ids) && c.source_ids.length && c.exemption));
@@ -468,7 +468,7 @@ test('规避写法专项评测与 CLI 共用样本', () => {
   }
 });
 
-test('别名改写保留表情与标点，关闭归一化或过滤类目时不命中', () => {
+test('别名保留原文、表情与标点，关闭归一化或过滤类目时不命中', () => {
   for (const raw of ['全网醉低价', 'ＱｗＺＤＪ', '全网最亻 氐价']) {
     const text = '🎉' + raw + '！';
     const hits = openEngine.findMatches(text);

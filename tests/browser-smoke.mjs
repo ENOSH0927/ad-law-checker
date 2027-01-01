@@ -37,7 +37,7 @@ try {
     industryChips: document.querySelectorAll('#industry-chips .platform-chip').length
   }));
   assert.equal(env.opencc, true, 'index.html 应内嵌 opencc-js');
-  assert.equal(env.version, 'v0.7.1');
+  assert.equal(env.version, 'v0.8.0');
   assert.equal(env.industries, 9, '网页版应加载 9 个行业模式');
   assert.equal(env.industryChips, 10, '行业模式栏应有「全部行业」+ 9 个行业');
 
@@ -59,6 +59,9 @@ try {
   for (const term of ['药妆', '7天见效', '全网最低价', '100%', '看我主页']) {
     assert.ok(result.normalized.some((text) => text.includes(term)), `应显示归一化命中：${term}`);
   }
+
+  assert.ok((await page.locator('#hit-abs-154').textContent()).includes('识别可信度中'));
+  assert.ok((await page.locator('#rewrite-text').textContent()).includes('全 網·醉​低-價'));
 
   // 2) v0.5 行业模式：教育模式过滤掉化妆品类目并启用行业专项规则
   await page.fill('#input', '包上名校，美白祛斑');
@@ -153,7 +156,7 @@ try {
     industries: document.querySelectorAll('#industry-select option').length
   }));
   assert.equal(popupState.opencc, true, '扩展弹窗应加载 opencc-js');
-  assert.equal(popupState.version, 'v0.7.1');
+  assert.equal(popupState.version, 'v0.8.0');
   assert.ok(popupState.hits >= 10, '扩展弹窗示例应命中');
   assert.equal(popupState.industries, 10, '扩展弹窗行业选择应有全部行业 + 9 个行业');
   await popup.click('#custom-dict summary');

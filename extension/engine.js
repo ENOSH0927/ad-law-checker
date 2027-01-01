@@ -328,6 +328,9 @@
       (data.context.categories || []).forEach(function (c) { ctxCats[c] = true; });
       contextCfg = {
         cats: ctxCats,
+        local: (data.context.local || []).map(function (s) {
+          return { id: s.id, ids: s.ids, before: new RegExp(s.before), after: new RegExp(s.after || '') };
+        }),
         guardRe: data.context.guard ? new RegExp(data.context.guard, 'i') : null,
         signals: data.context.signals.map(function (s) {
           return {
@@ -399,20 +402,30 @@
       return entry;
     }
 
-    function contextSignal(rule, scanText, start, spans, cache) {
-      if (!contextCfg || !contextCfg.cats[rule.category]) return null;
+    function contextSignal(rule, scanText, start, end, spans, cache) {
+      if (!contextCfg) return null;
       var b = sentenceBounds(spans, start);
+      var fallback = null;
+      if (!rule.custom && !rule.platforms) {
+        for (var li = 0; li < contextCfg.local.length; li++) {
+          var local = contextCfg.local[li];
+          if (local.ids && local.ids.indexOf(rule.id) === -1) continue;
+          if (local.before.test(scanText.slice(Math.max(b[0], start - 64), start)) &&
+              local.after.test(scanText.slice(end, end + 16))) { fallback = local; break; }
+        }
+      }
+      if (!contextCfg.cats[rule.category]) return fallback;
       var entry = contextSentence(scanText, b[0], b[1], cache);
-      if (!entry.signals.length) return null;
+      if (!entry.signals.length) return fallback;
       var c = sentenceBounds(entry.clauses, start);
-      if (contextCfg.guardRe && contextCfg.guardRe.test(scanText.slice(c[0], c[1]))) return null;
+      if (contextCfg.guardRe && contextCfg.guardRe.test(scanText.slice(c[0], c[1]))) return fallback;
       var prefix = scanText.slice(Math.max(c[0], start - CONTEXT_PREFIX_WINDOW), start);
       for (var si = 0; si < entry.signals.length; si++) {
         var sig = entry.signals[si];
         if (sig.before && !sig.before.test(prefix)) continue;
         return sig;
       }
-      return null;
+      return fallback;
     }
 
     // 全角字母 / 数字 / 常见符号 → 半角；保留中文全角标点（，。！？：；（）等），避免改变正则规则的排除语境
@@ -507,8 +520,8 @@
         platformSet = {};
         opts.platforms.forEach(function (p) { platformSet[p] = true; });
       }
-      // 仅补查纯汉字字面量。原扫描仍处理自定义空格词条及正则。
-      var gap = /[\u3400-\u9fff](?:[\u200b-\u200d\u2060\ufeff]+|[ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3})(?=[\u3400-\u9fff])/g;
+      // 补查纯汉字字面量与中英文别名。原扫描仍处理自定义空格词条及正则。
+      var gap = /[a-zA-Z\u3400-\u9fff](?:[\u200b-\u200d\u2060\ufeff]+|[ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3})(?=[a-zA-Z\u3400-\u9fff])/g;
       var compact = '', offsets = [], cursor = 0, hit;
       while (useNorm && (hit = gap.exec(scanText))) {
         compact += scanText.slice(cursor, hit.index + 1);
@@ -597,7 +610,7 @@
           var ctx = scanText.slice(Math.max(0, cand.start - 10), Math.min(scanText.length, cand.end + 12));
           if (cand.excludeRe.test(ctx) || (compact && cand.excludeRe.test(ctx.replace(gap, function (s) { return s[0]; })))) continue;
         }
-        if (ctxSpans && contextSignal(cand.rule, scanText, cand.start, ctxSpans, ctxCache)) continue;
+        if (ctxSpans && contextSignal(cand.rule, scanText, cand.start, cand.end, ctxSpans, ctxCache)) continue;
         kept.push(cand);
       }
 

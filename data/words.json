@@ -2,7 +2,7 @@
   "meta": {
     "name": "广告法违禁词检测器",
     "repo": "https://github.com/ENOSH0927/ad-law-checker",
-    "version": "0.7.1",
+    "version": "0.8.0",
     "updated": "2027-01-01",
     "rule_count": 832,
     "disclaimer": "本工具仅作广告文案自查参考，不构成法律意见，也不能替代市场监管部门的认定或执业律师的意见。词库为开源社区整理，可能存在遗漏、滞后或误报；是否违法需结合商品或服务类别、资质、证据与具体语境判断。",
@@ -257,12 +257,20 @@
     }
   ],
   "context": {
-    "version": 1,
-    "description": "句子级语境识别：仅作用于 categories 指定类目的候选；guard（营销信号）按命中所在逗号分句判断，命中则不剔除；按 signals 顺序匹配，首个命中即剔除该候选。",
+    "version": 2,
+    "description": "先用 local 判断明确否定、免责声明、诊疗资料及禁用词引用；再用 signals 判断 categories 指定类目的候选；guard（营销信号）按命中所在逗号分句判断，命中则不剔除；按 signals 顺序匹配，首个命中即剔除该候选。",
     "categories": [
       "absolute"
     ],
     "guard": "推荐|购买|抢购|下单|入手|链接|优惠|折扣|原价|现价|特价|活动|领取|咨询|微信|加微|私信|店铺|包邮|限时|秒杀|囤|试用|订单|客服|直播|福利|赠品|券|促销|销量|安利|种草|闭眼入|必买|不踩雷|姐妹们|宝子们|家人们|橱窗|团购|预售|满减|到手价|点我|点击|立即|马上|快来|赶紧|抢|冲|报名|招生|课程|学费|我们|本店|本品|本产品|本款|这款|我家|咱家|店长|掌柜|厂家|正品|爆款|热销|回购|保证|承诺",
+    "local": [
+      {"id": "negation", "label": "明确否定功效或承诺", "before": "(?:^|[，,：: ])(?:我方|我们|本品|本产品|本课程|该产品|此产品|本机构|本服务|本基金|本计划|该课程|该机构|该服务|本公司)?(?:并|也|均|绝)?(?:不能|无法|不具备|不会|不提供|不承诺|不保证|不宣称|不具有|不支持|并非|不以)(?:可以|能够|能|可)?$", "ids": ["med-001", "med-002", "med-073", "edu-001", "edu-002", "edu-011", "fin-001", "fin-002", "fin-017", "fin-018", "med-015", "med-134"]},
+      {"id": "denied_percentage", "label": "否定通过率承诺", "before": "(?:^|[，,：: ])(?:我方|我们|本品|本产品|本课程|该产品|此产品|本机构|本服务|本基金|本计划|该课程|该机构|该服务|本公司)?(?:并|也|均|绝)?(?:不能|无法|不具备|不会|不提供|不承诺|不保证|不宣称|不具有|不支持|并非|不以)(?:可以|能够|能|可)?$", "ids": ["abs-186"], "after": "^通过"},
+      {"id": "denied_guarantee", "label": "否定保证与承诺", "before": "(?:^|[，,：: ])(?:我方|我们|本品|本产品|本课程|该产品|此产品|本机构|本服务|本基金|本计划|该课程|该机构|该服务|本公司)?(?:并|也|均|绝)?不$", "ids": ["fin-022", "med-006"]},
+      {"id": "disclaimer", "label": "药物或诊疗替代声明", "before": "(?:不能|不可|不得|无法|不应|并非)(?:代替|替代)(?:医生的?|正规|临床|药物|专业|医院的?){0,2}$", "ids": ["med-073"]},
+      {"id": "record", "label": "诊疗资料归档", "before": "(?:整理|归档|查阅|保存|调取|请把|请将|查找|复印|打印|核对)[\\u3400-\\u9fff]{0,5}$", "after": "^(?:记录|档案|资料|方案|病历)", "ids": ["med-073"]},
+      {"id": "quoted_term", "label": "明确禁用、删除或教学引用", "before": "(?:禁止使用|请勿使用|不得使用|不要使用|请删除|请删去|禁用词示例|错误示例|反面教材|禁用词|禁止宣传|不应使用|严禁使用|不能使用|禁止写|不得写|避免使用|请勿写|请勿宣传|不能写|不要写|删掉|不允许使用)[：: ]?[“「『\"‘](?:全网|全国|全球|史上)?$", "after": "^(?:价|级|通过)?[”」』\"’]"}
+    ],
     "signals": [
       {
         "id": "narrative",
@@ -296,7 +304,7 @@
     {
       "id": "abs-001",
       "term": "最好",
-      "aliases": ["蕞好", "醉好"],
+      "aliases": ["蕞好", "醉好", "zuihao"],
       "category": "absolute",
       "level": "high",
       "advice": "改为“较好”“深受用户喜爱”等温和表达，或用可验证的具体数据替代。",
@@ -305,7 +313,7 @@
     {
       "id": "abs-002",
       "term": "最佳",
-      "aliases": ["蕞佳", "最亻圭"],
+      "aliases": ["蕞佳", "最亻圭", "蕞亻圭", "zuijia"],
       "category": "absolute",
       "level": "high",
       "rewrite": "较佳"
@@ -313,6 +321,7 @@
     {
       "id": "abs-003",
       "term": "最优",
+      "aliases": ["蕞优", "醉优"],
       "category": "absolute",
       "level": "high",
       "rewrite": "较优"
@@ -340,6 +349,7 @@
     {
       "id": "abs-007",
       "term": "最强",
+      "aliases": ["蕞强", "醉强", "zuiqiang"],
       "category": "absolute",
       "level": "high",
       "rewrite": "较强"
@@ -347,6 +357,7 @@
     {
       "id": "abs-008",
       "term": "最便宜",
+      "aliases": ["蕞便宜", "醉便宜", "zuipianyi"],
       "category": "absolute",
       "level": "high",
       "advice": "改为具体活动价、适用范围与期限，避免与其他经营者作绝对比较。",
@@ -355,7 +366,7 @@
     {
       "id": "abs-009",
       "term": "最低价",
-      "aliases": ["醉低价", "蕞低价", "最底价", "最亻氐价", "最低亻介", "zdj"],
+      "aliases": ["醉低价", "蕞低价", "最底价", "最亻氐价", "最低亻介", "zdj", "蕞底价", "醉底价", "蕞低亻介", "醉低亻介", "最亻氐亻介", "蕞亻氐价", "醉亻氐价", "zuidijia"],
       "category": "absolute",
       "level": "high",
       "advice": "改为具体活动价与条件，如“活动价 ¥99，12 月 1 日–7 日”；不要用“最低”作绝对比较。",
@@ -371,6 +382,7 @@
     {
       "id": "abs-011",
       "term": "最划算",
+      "aliases": ["蕞划算", "醉划算", "zuihuasuan"],
       "category": "absolute",
       "level": "high",
       "rewrite": "很划算"
@@ -378,6 +390,7 @@
     {
       "id": "abs-012",
       "term": "最高级",
+      "aliases": ["蕞高级", "醉高级", "最高纟及", "zuigaoji"],
       "category": "absolute",
       "level": "high",
       "rewrite": "高规格"
@@ -405,6 +418,7 @@
     {
       "id": "abs-016",
       "term": "最先进",
+      "aliases": ["蕞先进", "醉先进", "zuixianjin"],
       "category": "absolute",
       "level": "high"
     },
@@ -423,6 +437,7 @@
     {
       "id": "abs-019",
       "term": "最专业",
+      "aliases": ["蕞专业", "醉专业", "zuizhuanye"],
       "category": "absolute",
       "level": "high",
       "rewrite": "专业"
@@ -430,6 +445,7 @@
     {
       "id": "abs-020",
       "term": "最权威",
+      "aliases": ["蕞权威", "醉权威", "zuiquanwei"],
       "category": "absolute",
       "level": "high"
     },
@@ -498,6 +514,7 @@
     {
       "id": "abs-031",
       "term": "最安全",
+      "aliases": ["蕞安全", "醉安全", "zuianquan"],
       "category": "absolute",
       "level": "high",
       "advice": "安全属断言性表述，叠加“最”风险更高；改为客观检测结果与适用人群说明。",
@@ -542,6 +559,7 @@
     {
       "id": "abs-038",
       "term": "最有效",
+      "aliases": ["蕞有效", "醉有效", "zuiyouxiao"],
       "category": "absolute",
       "level": "high",
       "advice": "“有效”本身属功效断言，叠加“最”风险更高；改为客观功效测试结论并说明条件。",
@@ -556,6 +574,7 @@
     {
       "id": "abs-040",
       "term": "最快",
+      "aliases": ["蕞快", "醉快", "zuikuai"],
       "category": "absolute",
       "level": "high",
       "rewrite": "较快"
@@ -691,7 +710,7 @@
     {
       "id": "abs-062",
       "term": "国家级",
-      "aliases": ["国佳级", "国家极", "国家纟及", "gjj"],
+      "aliases": ["国佳级", "国家极", "国家纟及", "gjj", "国佳纟及", "guojiaji"],
       "category": "absolute",
       "level": "high",
       "advice": "删除；确有国家标准分级或评定的，须写明评定机构、依据与有效期（《执法指南》第六条）。"
@@ -741,7 +760,7 @@
     {
       "id": "abs-070",
       "term": "顶级",
-      "aliases": ["顶极", "丁页级", "顶纟及"],
+      "aliases": ["顶极", "丁页级", "顶纟及", "丁页纟及"],
       "category": "absolute",
       "level": "high",
       "rewrite": "高端"
@@ -948,6 +967,7 @@
     {
       "id": "abs-103",
       "term": "全球首创",
+      "aliases": ["全球首仓刂", "quanqiushouchuang"],
       "category": "absolute",
       "level": "high"
     },
@@ -966,6 +986,7 @@
     {
       "id": "abs-106",
       "term": "全国首创",
+      "aliases": ["全国首仓刂", "quanguoshouchuang"],
       "category": "absolute",
       "level": "high"
     },
@@ -1220,7 +1241,7 @@
     {
       "id": "abs-147",
       "term": "全球第一",
-      "aliases": ["全球第壹", "全球弟一", "qqdy"],
+      "aliases": ["全球第壹", "全球弟一", "qqdy", "全球地一", "全球diyi", "quanqiudiyi"],
       "category": "absolute",
       "level": "high"
     },
@@ -1233,7 +1254,7 @@
     {
       "id": "abs-149",
       "term": "全国第一",
-      "aliases": ["全国第壹", "全国弟一", "qgdy"],
+      "aliases": ["全国第壹", "全国弟一", "qgdy", "全国地一", "全国diyi", "quanguodiyi"],
       "category": "absolute",
       "level": "high"
     },
@@ -1252,7 +1273,7 @@
     {
       "id": "abs-152",
       "term": "全网第一",
-      "aliases": ["全网第壹", "全网弟一", "全网笫一", "qwdy"],
+      "aliases": ["全网第壹", "全网弟一", "全网笫一", "qwdy", "全网地一", "全网diyi", "quanwangdiyi"],
       "category": "absolute",
       "level": "high"
     },
@@ -1265,7 +1286,7 @@
     {
       "id": "abs-154",
       "term": "全网最低价",
-      "aliases": ["全网醉低价", "全网蕞低价", "全网最底价", "全网最亻氐价", "全网最低亻介", "qwzdj", "全网zdj"],
+      "aliases": ["全网醉低价", "全网蕞低价", "全网最底价", "全网最亻氐价", "全网最低亻介", "qwzdj", "全网zdj", "全网蕞底价", "全网醉底价", "全网蕞低亻介", "全网醉低亻介", "全网最亻氐亻介", "全网蕞亻氐价", "全网蕞亻氐亻介", "全网醉亻氐价", "全网醉亻氐亻介", "全网最底亻介", "全网zuidijia", "quanwangzuidijia", "quanwangzdj", "全网最低jia"],
       "category": "absolute",
       "level": "high",
       "advice": "改为具体活动价、适用范围与期限；无法证明全网最低则删除。",
@@ -1974,6 +1995,7 @@
     {
       "id": "med-001",
       "term": "治愈",
+      "aliases": ["氵台愈"],
       "category": "medical",
       "level": "high",
       "exclude": "治愈系",
@@ -1983,7 +2005,7 @@
     {
       "id": "med-002",
       "term": "根治",
-      "aliases": ["根冶", "木艮治", "根氵台"],
+      "aliases": ["根冶", "木艮治", "根氵台", "木艮氵台"],
       "category": "medical",
       "level": "high",
       "rewrite": "缓解"
@@ -2070,6 +2092,7 @@
     {
       "id": "med-015",
       "term": "无副作用",
+      "aliases": ["wufuzuoyong"],
       "category": "medical",
       "level": "high",
       "advice": "“无副作用/无激素/无依赖”属安全性断言，医疗、药品、器械、化妆品广告均不建议使用；改为客观安全性数据与适用禁忌。",
@@ -3207,7 +3230,7 @@
     {
       "id": "cos-057",
       "term": "纯天然",
-      "aliases": ["淳天然", "纟屯天然"],
+      "aliases": ["淳天然", "纟屯天然", "chuntianran"],
       "category": "beauty",
       "level": "medium",
       "advice": "“纯天然/纯植物”缺乏统一认定标准，易认定虚假或绝对化；改为具体成分及来源说明。",
@@ -3487,6 +3510,7 @@
     {
       "id": "food-012",
       "term": "零添加",
+      "aliases": ["零添伽", "lingtianjia"],
       "category": "food",
       "level": "medium",
       "advice": "“零添加/不添加”易被认定引人误解；食品标签新国标 GB 7718-2025（2027年3月16日实施）已明确限制此类用语，化妆品亦不得以此暗示“绝对安全”。建议改为配料表或成分表的客观展示。",
@@ -3583,6 +3607,7 @@
     {
       "id": "fin-002",
       "term": "保收益",
+      "aliases": ["baoshouyi"],
       "category": "finance",
       "level": "high",
       "rewrite": "收益不确定"
@@ -3685,7 +3710,7 @@
     {
       "id": "fin-017",
       "term": "零风险",
-      "aliases": ["零风显", "零风阝佥", "lfx"],
+      "aliases": ["零风显", "零风阝佥", "lfx", "lingfengxian"],
       "category": "finance",
       "level": "high",
       "advice": "任何投资均有风险，“零风险/无风险”属禁止性承诺，请删除。",
@@ -3694,6 +3719,7 @@
     {
       "id": "fin-018",
       "term": "无风险",
+      "aliases": ["无风阝佥", "wufengxian"],
       "category": "finance",
       "level": "high",
       "rewrite": "风险自担"
@@ -4115,6 +4141,7 @@
     {
       "id": "edu-001",
       "term": "保过",
+      "aliases": ["保辶寸"],
       "category": "education",
       "level": "high",
       "advice": "对考试结果作保证性承诺违反《广告法》第二十四条，请删除。",
@@ -5144,6 +5171,7 @@
     {
       "id": "claim-010",
       "term": "永久有效",
+      "aliases": ["yongjiuyouxiao"],
       "category": "claim",
       "level": "high",
       "advice": "删除“永久/终身”类承诺，改为明确的产品或服务期限。",

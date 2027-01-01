@@ -159,6 +159,7 @@ class EvalGateTest(unittest.TestCase):
         self.assertEqual(payload["datasets"]["negatives.jsonl"], 93)
         self.assertEqual(payload["datasets"]["positives.jsonl"], 111)
         self.assertEqual(payload["datasets"]["edge_cases.jsonl"], 24)
+        self.assertGreaterEqual(payload["datasets"]["review.jsonl"], 300)
 
 
 if __name__ == "__main__":

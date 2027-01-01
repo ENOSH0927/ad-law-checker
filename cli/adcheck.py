@@ -544,6 +544,8 @@ class Engine:
         return {
             "categories": set(config.get("categories") or []),
             "guard": re.compile(config["guard"], re.IGNORECASE) if config.get("guard") else None,
+            "local": [dict(s, before=re.compile(s["before"]), after=re.compile(s.get("after", "")))
+                      for s in config.get("local", [])],
             "signals": signals,
         }
 
@@ -575,29 +577,41 @@ class Engine:
         rule: dict,
         scan_text: str,
         start: int,
+        end: int,
         spans: list[tuple[int, int]],
         cache: dict[tuple[int, int], tuple[list[dict], list[tuple[int, int]]]],
     ) -> tuple[dict, int, int] | None:
         """判断候选所在句子是否属于非广告语境；命中则返回 (信号, 句子起, 句子止)，否则 None。"""
         ctx = self.context
-        if ctx is None or rule["category"] not in ctx["categories"]:
+        if ctx is None:
             return None
         idx = bisect.bisect_right(spans, (start, len(scan_text) + 1)) - 1
         s_start, s_end = spans[max(idx, 0)]
+        fallback = None
+        if not rule.get("custom") and not rule.get("platforms"):
+            for local in ctx["local"]:
+                if "ids" in local and rule["id"] not in local["ids"]:
+                    continue
+                if (local["before"].search(scan_text[max(s_start, start - 64):start])
+                        and local["after"].search(scan_text[end:end + 16])):
+                    fallback = local, s_start, s_end
+                    break
+        if rule["category"] not in ctx["categories"]:
+            return fallback
         signals, clauses = self._context_sentence(scan_text, s_start, s_end, cache)
         if not signals:
-            return None
+            return fallback
         cidx = bisect.bisect_right(clauses, (start, len(scan_text) + 1)) - 1
         c_start, c_end = clauses[max(cidx, 0)]
         clause = scan_text[c_start:c_end]
         if ctx["guard"] is not None and ctx["guard"].search(clause):
-            return None
+            return fallback
         prefix = scan_text[max(c_start, start - CONTEXT_PREFIX_WINDOW):start]
         for sig in signals:
             if sig["before"] is not None and not sig["before"].search(prefix):
                 continue
             return sig, s_start, s_end
-        return None
+        return fallback
 
     @classmethod
     def from_file(
@@ -742,7 +756,7 @@ class Engine:
         min_w = LEVEL_WEIGHT[min_level]
         cat_set = set(categories) if categories else None
         # 补充扫描保留原文坐标，正则和含空格词条仍按原文匹配。
-        gap = re.compile(r"[\u3400-\u9fff](?:[\u200b-\u200d\u2060\ufeff]+|[ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3})(?=[\u3400-\u9fff])")
+        gap = re.compile(r"[a-zA-Z\u3400-\u9fff](?:[\u200b-\u200d\u2060\ufeff]+|[ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3})(?=[a-zA-Z\u3400-\u9fff])")
         offsets = []
         cursor = 0
         compact = ""
@@ -874,7 +888,7 @@ class Engine:
                         )
                     continue
             sig_info = (
-                self._context_signal(cand["rule"], scan_text, cand["start"], ctx_spans, ctx_cache)
+                self._context_signal(cand["rule"], scan_text, cand["start"], cand["end"], ctx_spans, ctx_cache)
                 if ctx_spans is not None
                 else None
             )

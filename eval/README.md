@@ -55,7 +55,7 @@ python tools/eval_fp.py --update-baseline  # 用当前结果更新 eval/baseline
 python -m unittest tests.test_eval_gate -v  # 门禁与数据集完整性校验（CI 自动运行）
 ```
 
-当前语料规模：正样本 111 条（覆盖全部 11 个广告法类目、≥ 10 条正则规则、10 个平台 + 全平台通用）、负样本 93 条、边界样本 24 条。
+v0.7 原有语料规模：正样本 111 条（覆盖全部 11 个广告法类目、≥ 10 条正则规则、10 个平台 + 全平台通用）、负样本 93 条、边界样本 24 条。
 
 ## 新增或修改样本的流程
 
@@ -78,3 +78,9 @@ python -m unittest tests.test_eval_gate -v  # 门禁与数据集完整性校验�
 ## 规避写法
 
 规避写法专项样本以 evasion- 为 ID 前缀，分布在 positives.jsonl（51 条）和 negatives.jsonl（25 条）。两端共用同一批样本，覆盖别名、长零宽间隔、大小写、型号和分句边界。
+
+## v0.8.0 回归与引擎一致性
+
+review.jsonl 包含 336 条构造样本，覆盖每个收录别名及其混排、型号、否定、教学引用、医疗声明、归档与转折。四个文件合计 564 条（正 279，负 285）。这是回归集，不能估算真实流量的准确率。
+
+运行 python -m unittest discover -s tests 时需要 Node。test_parity.py 会调用 tests/parity.mjs，将 JS 坐标换算成 Unicode 码点，在广告法与平台范围内分别比较命中顺序、ID、等级、原文、归一化内容、位置、可信度、复核标记和改写全文。preserve 要求别名原样保留，keep_last 要求只保留转折后的命中。额外覆盖九个行业，不计入评测集。

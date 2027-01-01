@@ -116,3 +116,7 @@
 - 归一化命中（繁体 / 全角）的 `start` / `end` / `text` / `context` / `sentence` 均指向原文，与普通 JSON 输出一致。
 - `winner` 取重叠消解时已选中列表中第一条重叠的规则；同一候选与多条已选规则重叠的极端情况只记录该条。
 - 诊断信息不参与 `--fail-on` 判定，也不改变检测结论；如对某条命中存疑，请结合商品类别、资质与语境复核。
+
+## v0.8.0 补充
+
+常规 JSON 命中增加 confidence（high、medium、low）和 review_required。需复核的别名不输出自动替换内容。诊断的 context 原因新增 negation、denied_percentage、denied_guarantee、disclaimer、record、quoted_term 信号，仍使用原有 signal 与 signal_label 字段。

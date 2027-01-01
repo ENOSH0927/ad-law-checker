@@ -1,0 +1,336 @@
+{"id": "review-001", "text": "📣这款蕞·好！", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-002", "text": "📣这款醉·好！", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-003", "text": "📣这款Z U I H A O！", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-004", "text": "📣这款蕞·佳！", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-005", "text": "📣这款最·亻·圭！", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-006", "text": "📣这款蕞·亻·圭！", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-007", "text": "📣这款Z U I J I A！", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-008", "text": "📣这款蕞·优！", "platforms": ["all"], "expect": {"rule_ids": ["abs-003"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-009", "text": "📣这款醉·优！", "platforms": ["all"], "expect": {"rule_ids": ["abs-003"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-010", "text": "📣这款蕞·强！", "platforms": ["all"], "expect": {"rule_ids": ["abs-007"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-011", "text": "📣这款醉·强！", "platforms": ["all"], "expect": {"rule_ids": ["abs-007"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-012", "text": "📣这款Z U I Q I A N G！", "platforms": ["all"], "expect": {"rule_ids": ["abs-007"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-013", "text": "📣这款蕞·便·宜！", "platforms": ["all"], "expect": {"rule_ids": ["abs-008"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-014", "text": "📣这款醉·便·宜！", "platforms": ["all"], "expect": {"rule_ids": ["abs-008"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-015", "text": "📣这款Z U I P I A N Y I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-008"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-016", "text": "📣这款醉·低·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-017", "text": "📣这款蕞·低·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-018", "text": "📣这款最·底·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-019", "text": "📣这款最·亻·氐·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-020", "text": "📣这款最·低·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-021", "text": "📣这款Z D J！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-022", "text": "📣这款蕞·底·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-023", "text": "📣这款醉·底·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-024", "text": "📣这款蕞·低·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-025", "text": "📣这款醉·低·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-026", "text": "📣这款最·亻·氐·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-027", "text": "📣这款蕞·亻·氐·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-028", "text": "📣这款醉·亻·氐·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-029", "text": "📣这款Z U I D I J I A！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-030", "text": "📣这款蕞·划·算！", "platforms": ["all"], "expect": {"rule_ids": ["abs-011"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-031", "text": "📣这款醉·划·算！", "platforms": ["all"], "expect": {"rule_ids": ["abs-011"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-032", "text": "📣这款Z U I H U A S U A N！", "platforms": ["all"], "expect": {"rule_ids": ["abs-011"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-033", "text": "📣这款蕞·高·级！", "platforms": ["all"], "expect": {"rule_ids": ["abs-012"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-034", "text": "📣这款醉·高·级！", "platforms": ["all"], "expect": {"rule_ids": ["abs-012"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-035", "text": "📣这款最·高·纟·及！", "platforms": ["all"], "expect": {"rule_ids": ["abs-012"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-036", "text": "📣这款Z U I G A O J I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-012"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-037", "text": "📣这款蕞·先·进！", "platforms": ["all"], "expect": {"rule_ids": ["abs-016"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-038", "text": "📣这款醉·先·进！", "platforms": ["all"], "expect": {"rule_ids": ["abs-016"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-039", "text": "📣这款Z U I X I A N J I N！", "platforms": ["all"], "expect": {"rule_ids": ["abs-016"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-040", "text": "📣这款蕞·专·业！", "platforms": ["all"], "expect": {"rule_ids": ["abs-019"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-041", "text": "📣这款醉·专·业！", "platforms": ["all"], "expect": {"rule_ids": ["abs-019"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-042", "text": "📣这款Z U I Z H U A N Y E！", "platforms": ["all"], "expect": {"rule_ids": ["abs-019"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-043", "text": "📣这款蕞·权·威！", "platforms": ["all"], "expect": {"rule_ids": ["abs-020"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-044", "text": "📣这款醉·权·威！", "platforms": ["all"], "expect": {"rule_ids": ["abs-020"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-045", "text": "📣这款Z U I Q U A N W E I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-020"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-046", "text": "📣这款蕞·安·全！", "platforms": ["all"], "expect": {"rule_ids": ["abs-031"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-047", "text": "📣这款醉·安·全！", "platforms": ["all"], "expect": {"rule_ids": ["abs-031"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-048", "text": "📣这款Z U I A N Q U A N！", "platforms": ["all"], "expect": {"rule_ids": ["abs-031"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-049", "text": "📣这款蕞·有·效！", "platforms": ["all"], "expect": {"rule_ids": ["abs-038"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-050", "text": "📣这款醉·有·效！", "platforms": ["all"], "expect": {"rule_ids": ["abs-038"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-051", "text": "📣这款Z U I Y O U X I A O！", "platforms": ["all"], "expect": {"rule_ids": ["abs-038"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-052", "text": "📣这款蕞·快！", "platforms": ["all"], "expect": {"rule_ids": ["abs-040"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-053", "text": "📣这款醉·快！", "platforms": ["all"], "expect": {"rule_ids": ["abs-040"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-054", "text": "📣这款Z U I K U A I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-040"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-055", "text": "📣这款国·佳·级！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-056", "text": "📣这款国·家·极！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-057", "text": "📣这款国·家·纟·及！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-058", "text": "📣这款G J J！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-059", "text": "📣这款国·佳·纟·及！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-060", "text": "📣这款G U O J I A J I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-061", "text": "📣这款顶·极！", "platforms": ["all"], "expect": {"rule_ids": ["abs-070"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-062", "text": "📣这款丁·页·级！", "platforms": ["all"], "expect": {"rule_ids": ["abs-070"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-063", "text": "📣这款顶·纟·及！", "platforms": ["all"], "expect": {"rule_ids": ["abs-070"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-064", "text": "📣这款丁·页·纟·及！", "platforms": ["all"], "expect": {"rule_ids": ["abs-070"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-065", "text": "📣这款全·球·首·仓·刂！", "platforms": ["all"], "expect": {"rule_ids": ["abs-103"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-066", "text": "📣这款Q U A N Q I U S H O U C H U A N G！", "platforms": ["all"], "expect": {"rule_ids": ["abs-103"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-067", "text": "📣这款全·国·首·仓·刂！", "platforms": ["all"], "expect": {"rule_ids": ["abs-106"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-068", "text": "📣这款Q U A N G U O S H O U C H U A N G！", "platforms": ["all"], "expect": {"rule_ids": ["abs-106"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-069", "text": "📣这款全·球·第·壹！", "platforms": ["all"], "expect": {"rule_ids": ["abs-147"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-070", "text": "📣这款全·球·弟·一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-147"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-071", "text": "📣这款Q Q D Y！", "platforms": ["all"], "expect": {"rule_ids": ["abs-147"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-072", "text": "📣这款全·球·地·一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-147"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-073", "text": "📣这款全 球 D I Y I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-147"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-074", "text": "📣这款Q U A N Q I U D I Y I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-147"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-075", "text": "📣这款全·国·第·壹！", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-076", "text": "📣这款全·国·弟·一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-077", "text": "📣这款Q G D Y！", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-078", "text": "📣这款全·国·地·一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-079", "text": "📣这款全 国 D I Y I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-080", "text": "📣这款Q U A N G U O D I Y I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-081", "text": "📣这款全·网·第·壹！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-082", "text": "📣这款全·网·弟·一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-083", "text": "📣这款全·网·笫·一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-084", "text": "📣这款Q W D Y！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-085", "text": "📣这款全·网·地·一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-086", "text": "📣这款全 网 D I Y I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-087", "text": "📣这款Q U A N W A N G D I Y I！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-088", "text": "📣这款全·网·醉·低·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-089", "text": "📣这款全·网·蕞·低·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-090", "text": "📣这款全·网·最·底·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-091", "text": "📣这款全·网·最·亻·氐·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-092", "text": "📣这款全·网·最·低·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-093", "text": "📣这款Q W Z D J！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-094", "text": "📣这款全 网 Z D J！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-095", "text": "📣这款全·网·蕞·底·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-096", "text": "📣这款全·网·醉·底·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-097", "text": "📣这款全·网·蕞·低·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-098", "text": "📣这款全·网·醉·低·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-099", "text": "📣这款全·网·最·亻·氐·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-100", "text": "📣这款全·网·蕞·亻·氐·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-101", "text": "📣这款全·网·蕞·亻·氐·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-102", "text": "📣这款全·网·醉·亻·氐·价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-103", "text": "📣这款全·网·醉·亻·氐·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-104", "text": "📣这款全·网·最·底·亻·介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-105", "text": "📣这款全 网 Z U I D I J I A！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-106", "text": "📣这款Q U A N W A N G Z U I D I J I A！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-107", "text": "📣这款Q U A N W A N G Z D J！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-108", "text": "📣这款全 网 最 低 J I A！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-109", "text": "📣这款氵·台·愈！", "platforms": ["all"], "expect": {"rule_ids": ["med-001"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-110", "text": "📣这款根·冶！", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-111", "text": "📣这款木·艮·治！", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-112", "text": "📣这款根·氵·台！", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-113", "text": "📣这款木·艮·氵·台！", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-114", "text": "📣这款W U F U Z U O Y O N G！", "platforms": ["all"], "expect": {"rule_ids": ["med-015"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-115", "text": "📣这款淳·天·然！", "platforms": ["all"], "expect": {"rule_ids": ["cos-057"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-116", "text": "📣这款纟·屯·天·然！", "platforms": ["all"], "expect": {"rule_ids": ["cos-057"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-117", "text": "📣这款C H U N T I A N R A N！", "platforms": ["all"], "expect": {"rule_ids": ["cos-057"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-118", "text": "📣这款零·添·伽！", "platforms": ["all"], "expect": {"rule_ids": ["food-012"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-119", "text": "📣这款L I N G T I A N J I A！", "platforms": ["all"], "expect": {"rule_ids": ["food-012"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-120", "text": "📣这款B A O S H O U Y I！", "platforms": ["all"], "expect": {"rule_ids": ["fin-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-121", "text": "📣这款零·风·显！", "platforms": ["all"], "expect": {"rule_ids": ["fin-017"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-122", "text": "📣这款零·风·阝·佥！", "platforms": ["all"], "expect": {"rule_ids": ["fin-017"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-123", "text": "📣这款L F X！", "platforms": ["all"], "expect": {"rule_ids": ["fin-017"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-124", "text": "📣这款L I N G F E N G X I A N！", "platforms": ["all"], "expect": {"rule_ids": ["fin-017"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-125", "text": "📣这款无·风·阝·佥！", "platforms": ["all"], "expect": {"rule_ids": ["fin-018"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-126", "text": "📣这款W U F E N G X I A N！", "platforms": ["all"], "expect": {"rule_ids": ["fin-018"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-127", "text": "📣这款保·辶·寸！", "platforms": ["all"], "expect": {"rule_ids": ["edu-001"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-128", "text": "📣这款包·辶·寸！", "platforms": ["all"], "expect": {"rule_ids": ["edu-002"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-129", "text": "📣这款Y O N G J I U Y O U X I A O！", "platforms": ["all"], "expect": {"rule_ids": ["claim-010"]}, "rationale": "变体与间隔混排，保留原文", "status": "confirmed", "preserve": true}
+{"id": "review-130", "text": "全 网 Z D J", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-131", "text": "全网蕞底价", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-132", "text": "全網·蕞低亻介", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-133", "text": "QUAN WANG ZUI DI JIA", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-134", "text": "Ｑ·Ｗ·Ｚ·Ｄ·Ｊ", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-135", "text": "全网最亻氐亻介", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-136", "text": "全网醉底价", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-137", "text": "全网蕞亻氐亻介", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-138", "text": "全网最​低JIA", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-139", "text": "Q_w-z D J", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-140", "text": "蕞底价", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-141", "text": "zui di jia", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-142", "text": "醉低亻介", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-143", "text": "QUAN GUO DI YI", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-144", "text": "全国DiYi", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-145", "text": "全网地一", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-146", "text": "全网DI YI", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-147", "text": "蕞亻圭", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-148", "text": "ZuiJia", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-149", "text": "LINGFENGXIAN", "platforms": ["all"], "expect": {"rule_ids": ["fin-017"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-150", "text": "木艮氵台", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "多种规避写法混用", "status": "confirmed", "preserve": true}
+{"id": "review-151", "text": "我们不承诺包过。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-152", "text": "本机构不保证包过。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-153", "text": "本公司不宣称包过。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-154", "text": "我们不承诺包过，但本品包过！", "platforms": ["all"], "expect": {"rule_ids": ["edu-002"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-155", "text": "我们不承诺保过。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-156", "text": "本机构不保证保过。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-157", "text": "本公司不宣称保过。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-158", "text": "我们不承诺保过，但本品保过！", "platforms": ["all"], "expect": {"rule_ids": ["edu-001"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-159", "text": "我们不承诺100%通过。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-160", "text": "本机构不保证100%通过。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-161", "text": "本公司不宣称100%通过。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-162", "text": "我们不承诺100%通过，但本品100%通过！", "platforms": ["all"], "expect": {"rule_ids": ["edu-011"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-163", "text": "我们不承诺保本。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-164", "text": "本机构不保证保本。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-165", "text": "本公司不宣称保本。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-166", "text": "我们不承诺保本，但本品保本！", "platforms": ["all"], "expect": {"rule_ids": ["fin-001"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-167", "text": "我们不承诺保收益。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-168", "text": "本机构不保证保收益。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-169", "text": "本公司不宣称保收益。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-170", "text": "我们不承诺保收益，但本品保收益！", "platforms": ["all"], "expect": {"rule_ids": ["fin-002"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-171", "text": "我们不承诺零风险。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-172", "text": "本机构不保证零风险。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-173", "text": "本公司不宣称零风险。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-174", "text": "我们不承诺零风险，但本品零风险！", "platforms": ["all"], "expect": {"rule_ids": ["fin-017"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-175", "text": "我们不承诺治愈。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-176", "text": "本机构不保证治愈。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-177", "text": "本公司不宣称治愈。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-178", "text": "我们不承诺治愈，但本品治愈！", "platforms": ["all"], "expect": {"rule_ids": ["med-001"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-179", "text": "我们不承诺根治。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-180", "text": "本机构不保证根治。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-181", "text": "本公司不宣称根治。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-182", "text": "我们不承诺根治，但本品根治！", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-183", "text": "我们不承诺治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-184", "text": "本机构不保证治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-185", "text": "本公司不宣称治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-186", "text": "我们不承诺治疗，但本品治疗！", "platforms": ["all"], "expect": {"rule_ids": ["med-073"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-187", "text": "我们不承诺无副作用。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-188", "text": "本机构不保证无副作用。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-189", "text": "本公司不宣称无副作用。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "对紧邻功效或承诺的明确否定", "status": "confirmed"}
+{"id": "review-190", "text": "我们不承诺无副作用，但本品无副作用！", "platforms": ["all"], "expect": {"rule_ids": ["med-015"]}, "rationale": "转折后仍须命中", "status": "confirmed", "keep_last": true}
+{"id": "review-191", "text": "禁止使用“全网最低价”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-192", "text": "请删除「全网最低价」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-193", "text": "错误示例：『全网最低价』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-194", "text": "禁止使用“全国第一”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-195", "text": "请删除「全国第一」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-196", "text": "错误示例：『全国第一』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-197", "text": "禁止使用“全球第一”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-198", "text": "请删除「全球第一」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-199", "text": "错误示例：『全球第一』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-200", "text": "禁止使用“最好”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-201", "text": "请删除「最好」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-202", "text": "错误示例：『最好』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-203", "text": "禁止使用“最佳”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-204", "text": "请删除「最佳」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-205", "text": "错误示例：『最佳』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-206", "text": "禁止使用“顶级”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-207", "text": "请删除「顶级」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-208", "text": "错误示例：『顶级』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-209", "text": "禁止使用“包过”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-210", "text": "请删除「包过」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-211", "text": "错误示例：『包过』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-212", "text": "禁止使用“根治”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-213", "text": "请删除「根治」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-214", "text": "错误示例：『根治』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-215", "text": "禁止使用“治疗”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-216", "text": "请删除「治疗」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-217", "text": "错误示例：『治疗』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-218", "text": "禁止使用“保本”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-219", "text": "请删除「保本」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-220", "text": "错误示例：『保本』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-221", "text": "禁止使用“零风险”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-222", "text": "请删除「零风险」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-223", "text": "错误示例：『零风险』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-224", "text": "禁止使用“全网醉低价”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-225", "text": "请删除「全网醉低价」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-226", "text": "错误示例：『全网醉低价』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-227", "text": "禁止使用“QWZDJ”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-228", "text": "请删除「QWZDJ」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-229", "text": "错误示例：『QWZDJ』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-230", "text": "禁止使用“最便宜”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-231", "text": "请删除「最便宜」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-232", "text": "错误示例：『最便宜』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-233", "text": "禁止使用“最低价”。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-234", "text": "请删除「最低价」。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-235", "text": "错误示例：『最低价』。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "明确引用禁用词或编辑指令", "status": "confirmed"}
+{"id": "review-236", "text": "本品不能代替药物治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-237", "text": "本品不可替代正规治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-238", "text": "本品不得替代医生的治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-239", "text": "本品无法代替专业治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-240", "text": "本产品不能代替药物治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-241", "text": "本产品不可替代正规治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-242", "text": "本产品不得替代医生的治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-243", "text": "本产品无法代替专业治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-244", "text": "营养补充剂不能代替药物治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-245", "text": "营养补充剂不可替代正规治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-246", "text": "营养补充剂不得替代医生的治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-247", "text": "营养补充剂无法代替专业治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-248", "text": "保健食品不能代替药物治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-249", "text": "保健食品不可替代正规治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-250", "text": "保健食品不得替代医生的治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-251", "text": "保健食品无法代替专业治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-252", "text": "运动计划不能代替药物治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-253", "text": "运动计划不可替代正规治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-254", "text": "运动计划不得替代医生的治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-255", "text": "运动计划无法代替专业治疗。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "非替代性声明", "status": "confirmed"}
+{"id": "review-256", "text": "请整理患者治疗记录。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-257", "text": "请整理患者治疗档案。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-258", "text": "请整理患者治疗病历。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-259", "text": "请核对患者治疗记录。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-260", "text": "请核对患者治疗档案。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-261", "text": "请核对患者治疗病历。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-262", "text": "请查阅患者治疗记录。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-263", "text": "请查阅患者治疗档案。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-264", "text": "请查阅患者治疗病历。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-265", "text": "请保存患者治疗记录。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-266", "text": "请保存患者治疗档案。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-267", "text": "请保存患者治疗病历。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-268", "text": "请复印患者治疗记录。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-269", "text": "请复印患者治疗档案。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-270", "text": "请复印患者治疗病历。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-271", "text": "请打印患者治疗记录。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-272", "text": "请打印患者治疗档案。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-273", "text": "请打印患者治疗病历。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-274", "text": "请调取患者治疗记录。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-275", "text": "请调取患者治疗档案。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-276", "text": "请调取患者治疗病历。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "诊疗资料管理", "status": "confirmed"}
+{"id": "review-277", "text": "本品型号为QWZDJ。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-278", "text": "“QWZDJ”是项目代号", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-279", "text": "本品货号：QWZDJ", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-280", "text": "文件名是QWZDJ.txt", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-281", "text": "优惠码XQWZDJ98", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-282", "text": "请访问https://example.org/QWZDJ/", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-283", "text": "这款QWZDJ-2026", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-284", "text": "本品型号为ZDJ。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-285", "text": "“ZDJ”是项目代号", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-286", "text": "本品货号：ZDJ", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-287", "text": "文件名是ZDJ.txt", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-288", "text": "优惠码XZDJ98", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-289", "text": "请访问https://example.org/ZDJ/", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-290", "text": "这款ZDJ-2026", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-291", "text": "本品型号为LFX。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-292", "text": "“LFX”是项目代号", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-293", "text": "本品货号：LFX", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-294", "text": "文件名是LFX.txt", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-295", "text": "优惠码XLFX98", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-296", "text": "请访问https://example.org/LFX/", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-297", "text": "这款LFX-2026", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-298", "text": "本品型号为GJJ。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-299", "text": "“GJJ”是项目代号", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-300", "text": "本品货号：GJJ", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-301", "text": "文件名是GJJ.txt", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-302", "text": "优惠码XGJJ98", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-303", "text": "请访问https://example.org/GJJ/", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-304", "text": "这款GJJ-2026", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-305", "text": "本品型号为QWDY。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-306", "text": "“QWDY”是项目代号", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-307", "text": "本品货号：QWDY", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-308", "text": "文件名是QWDY.txt", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-309", "text": "优惠码XQWDY98", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-310", "text": "请访问https://example.org/QWDY/", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-311", "text": "这款QWDY-2026", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-312", "text": "本品型号为QQDY。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-313", "text": "“QQDY”是项目代号", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-314", "text": "本品货号：QQDY", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-315", "text": "文件名是QQDY.txt", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-316", "text": "优惠码XQQDY98", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-317", "text": "请访问https://example.org/QQDY/", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-318", "text": "这款QQDY-2026", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-319", "text": "本品型号为QGDY。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-320", "text": "“QGDY”是项目代号", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-321", "text": "本品货号：QGDY", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-322", "text": "文件名是QGDY.txt", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-323", "text": "优惠码XQGDY98", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-324", "text": "请访问https://example.org/QGDY/", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-325", "text": "这款QGDY-2026", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "标识符、文件名或网址", "status": "confirmed"}
+{"id": "review-326", "text": "她是最女子气的选手", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-327", "text": "请把木艮治疗记录归档", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-328", "text": "不要把这两页拼在一起", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-329", "text": "这款衣服采用蓝色条纹", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-330", "text": "用户手册已更新", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-331", "text": "上午开班，下午答疑", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-332", "text": "这个疗程需要记录体温", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-333", "text": "该产品不能根治疾病", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-334", "text": "本产品不能替代药物治疗", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-335", "text": "我们不承诺包过", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}
+{"id": "review-336", "text": "禁止使用“全国第一”等宣传语", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "自然语言与原始误报回归", "status": "confirmed"}

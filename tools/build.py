@@ -474,6 +474,22 @@ def validate_context(data: dict) -> list[str]:
         for c in cats:
             if c not in cat_ids:
                 errors.append(f"context.categories 引用了未知类目: {c}")
+    known = {r.get("id") for r in data["rules"]}
+    local = ctx.get("local", [])
+    if not isinstance(local, list):
+        return errors + ["context.local 必须是数组"]
+    for entry in local:
+        if not isinstance(entry, dict) or not all(entry.get(k) for k in ("id", "label", "before")):
+            errors.append("context.local 缺少 id、label 或 before")
+            continue
+        if not isinstance(entry.get("ids", []), list) or any(i not in known for i in entry.get("ids", [])):
+            errors.append("context.local.ids 必须引用已有规则")
+        for field in ("before", "after"):
+            if field in entry:
+                if not isinstance(entry[field], str) or not entry[field].strip():
+                    errors.append("context.local." + field + " 必须是非空正则字符串")
+                else:
+                    errors.extend(_check_context_regex("context.local." + field, entry[field]))
     guard = ctx.get("guard")
     if not isinstance(guard, str) or not guard.strip():
         errors.append("context.guard 必须是非空正则字符串")

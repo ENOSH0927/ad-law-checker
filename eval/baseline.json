@@ -1,13 +1,14 @@
 {
   "generated_at": "2027-01-01",
-  "rules_version": "0.7.1",
+  "rules_version": "0.8.0",
   "datasets": {
     "positives.jsonl": 111,
     "negatives.jsonl": 93,
-    "edge_cases.jsonl": 24
+    "edge_cases.jsonl": 24,
+    "review.jsonl": 336
   },
-  "positives": 119,
-  "negatives": 109,
+  "positives": 279,
+  "negatives": 285,
   "fp_count": 0,
   "fp_rate": 0.0,
   "fn_count": 0,

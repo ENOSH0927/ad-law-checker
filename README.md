@@ -2,7 +2,7 @@
 
 > 也常被叫作「极限词雷达」：粘贴文案或在网页输入框里直接输入，本地标出风险词、给出替换建议、自动改写稿与法律依据；除国家广告法词库外，还内置 10 个中国主流内容与电商平台的规则包、9 个行业模式、自定义词库与批量检测，并能自动识别繁体、异体与全角写法。网页版与扩展离线自包含、**文案不上传**。
 
-![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![industries](https://img.shields.io/badge/行业模式-9%20个(%2B49%20条专项)-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.7.1-E4572E) [![action](https://img.shields.io/badge/GitHub-Action-1E1B17)](action.yml) [![deps](https://img.shields.io/badge/运行时依赖-1%20个已内置(opencc--js)-2F6B62)](THIRD_PARTY_NOTICES.md) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
+![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![industries](https://img.shields.io/badge/行业模式-9%20个(%2B49%20条专项)-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.8.0-E4572E) [![action](https://img.shields.io/badge/GitHub-Action-1E1B17)](action.yml) [![deps](https://img.shields.io/badge/运行时依赖-1%20个已内置(opencc--js)-2F6B62)](THIRD_PARTY_NOTICES.md) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
 
 ![页面截图](docs/screenshot.png)
 
@@ -243,7 +243,8 @@ python tools/eval_fp.py --format json       # 机器可读结果
 python tools/eval_fp.py --update-baseline   # 更新 eval/baseline.json（需在 PR 说明原因）
 ```
 
-- 语料：`eval/positives.jsonl`（111 条，覆盖 11 个广告法类目、12 条正则规则、10 个平台 + 全平台通用）、`eval/negatives.jsonl`（93 条）、`eval/edge_cases.jsonl`（24 条：`exclude` 豁免、平台差异、繁简 / 全角、`--no-normalize` 对照），字段与标注规范见 [eval/README.md](eval/README.md)。
+- v0.8.0 增加 eval/review.jsonl 的 336 条回归样本，总计 564 条。Python 测试会启动 Node，按广告法与平台两个范围比较命中、位置、可信度与改写，并补测 9 个行业。
+- 原有语料：`eval/positives.jsonl`（111 条，覆盖 11 个广告法类目、12 条正则规则、10 个平台 + 全平台通用）、`eval/negatives.jsonl`（93 条）、`eval/edge_cases.jsonl`（24 条：`exclude` 豁免、平台差异、繁简 / 全角、`--no-normalize` 对照），字段与标注规范见 [eval/README.md](eval/README.md)。
 - 指标：`fp_count / fp_rate / fn_count / recall / fp_by_rule`；门禁为「不劣于基线」（`fp_count ≤ baseline.fp_count` 且 `recall ≥ baseline.recall`），随 `tests/test_eval_gate.py` 在 `unittest discover` 中自动运行。
 - 当前结果：修复 5 条误报（`abs-078` 封神、`med-001` 治愈、`med-053` 灭菌、`med-065` 无痛、`abs-186` 100% 材质标注）后 `fp_count` 6 → 1；句子级语境识别再消除残余的 `neg-007`（`abs-040` 最快），并新增 `neg-063`～`neg-068`（法规 / 清单引用、第一人称体验、逗号分句）与反例正样本 `pos-056`～`pos-060` 防止过度剔除。当前 `fp_count` 0、`fp_rate` 0.00%、`recall` 100%。
 
@@ -260,9 +261,10 @@ python tools/eval_fp.py --update-baseline   # 更新 eval/baseline.json（需在
 - **归一化只用于扫描，结果仍落在原文上**：`start / end / text` 始终指向原文（高亮显示「全網最低價」而不是替换成简体）；命中卡片会附带一行「归一化后命中：全网最低价」，JSON 中对应 `normalized_text` 字段；改写稿优先用归一化后的命中文本展开正则捕获组（如「原價５９９，今天現價１９９」→「活动价 199 元（优惠真实、规则清晰）」）。
 - **只转全角字母、数字与常见符号**（如 `０-９`、`Ａ-Ｚ`、`ａ-ｚ`、`％`、`＋`、`－`、`．`、`／`、`＝`、`＠`、`＿` 和全角空格），**保留中文全角标点**（`，。！？：；（）` 等），避免把「距地铁站步行5分钟，20分钟…」里的逗号改成半角后改变正则排除语境。
 - **可关闭**：CLI 使用 `--no-normalize` 关闭；引擎 API 使用 `ADCheckEngine.create(data, platformData, { normalize: false })` 或 `Engine(data, platformData, normalize=False)`；未加载 `opencc-js` 时网页引擎仍会做全角转半角。
+- **混合写法（v0.8.0）**：支持「全 网 Z D J」「全网蕞底价」「全網·蕞低亻介」「quan wang zui di jia」等收录组合。拼音不做自动推断。
 - **改写保护（v0.7.1）**：命中可信度与风险等级分开。明确词条与正则为 high，汉字别名为 medium，含字母的别名为 low。后两类保留原文，CLI JSON 的 review_required 为 true，仍参与风险统计。可信度是规则分类，不是概率。
-- **规避写法（v0.7.0）**：13 条规则内置 43 个字面别名，例如「全网醉低价」「全网最亻氐价」「QWZDJ」均按「全网最低价」提示。支持大小写和全角字母。英文缩写会检查标识符边界，三个字母的独立缩写（如 ZDJ）还要求同一分句前或后 12 个字符内出现「本品」「抢购」「下单」等营销信号。型号与日常用语仍可能误报，请复核后再改写。只匹配收录的组合，不做任意同音推断。
-- **边界**：v0.6.0 起，默认对至少两个汉字的纯汉字词条补查间隔写法。例如「全 網·最_低-價」命中「全网最低价」，高亮和改写覆盖原文中的间隔。相邻汉字间可有 1 至 3 个普通空格、全角空格、不换行空格、`·`、`*`、`_`、`-` 或零宽字符（U+200B–200D、U+2060、U+FEFF）。不跨换行、逗号或句号，不拼接正则规则。普通分词也可能触发提示，请结合原文复核。CLI 用 `--no-normalize` 可关闭全部归一化。纯零宽字符自 v0.7.0 起不限长度。`opencc-js` 的许可证与分发说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **规避写法（v0.8.0）**：33 条规则内置 129 个字面别名，例如「全网醉低价」「全网最亻氐价」「QWZDJ」均按「全网最低价」提示。支持大小写和全角字母。英文缩写会检查标识符边界，三个字母的独立缩写（如 ZDJ）还要求同一分句前或后 12 个字符内出现「本品」「抢购」「下单」等营销信号。型号与日常用语仍可能误报，请复核后再改写。只匹配收录的组合，不做任意同音推断。
+- **边界**：v0.6.0 起，默认对至少两个汉字的纯汉字词条补查间隔写法。例如「全 網·最_低-價」命中「全网最低价」，高亮和改写覆盖原文中的间隔。汉字词条及收录别名中的汉字、英文字母间可有 1 至 3 个普通空格、全角空格、不换行空格、`·`、`*`、`_`、`-` 或零宽字符（U+200B–200D、U+2060、U+FEFF）。不跨换行、逗号或句号，不拼接正则规则。普通分词也可能触发提示，请结合原文复核。CLI 用 `--no-normalize` 可关闭全部归一化。纯零宽字符自 v0.7.0 起不限长度。`opencc-js` 的许可证与分发说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 平台规则包（v0.3.0）
 
@@ -371,7 +373,7 @@ jobs:
 
 ## 词库
 
-当前版本 **v0.7.1**（更新于 2027-01-01），共 **971 条基础规则**：广告法词库 **832 条** + 平台规则 **139 条**；另有 **9 个行业模式、49 条行业专项规则**（仅在对应行业模式下启用，不计入基础 971 条）。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。v0.5.0 未改动基础规则条数，新增行业模式、自定义词库、批量检测与 GitHub Action。
+当前版本 **v0.8.0**（更新于 2027-01-01），共 **971 条基础规则**：广告法词库 **832 条** + 平台规则 **139 条**；另有 **9 个行业模式、49 条行业专项规则**（仅在对应行业模式下启用，不计入基础 971 条）。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。v0.5.0 未改动基础规则条数，新增行业模式、自定义词库、批量检测与 GitHub Action。
 
 | 类目 | 规则数 | 正则 | 替换建议 | 典型示例 |
 | --- | ---: | ---: | ---: | --- |
@@ -416,7 +418,7 @@ jobs:
 
 ### 句子级语境识别（`context` 字段）
 
-`exclude` 只能看命中前后约 10 个字符，处理不了「整句都不是广告」的情况。`data/words.json` 的 `context` 配置在 `exclude` 之后、重叠消解之前做一层句子级判断，**只作用于 `absolute`（绝对化用语）类目**：
+`exclude` 只能看命中前后约 10 个字符，处理不了「整句都不是广告」的情况。`data/words.json` 的 `context` 配置在 `exclude` 之后、重叠消解之前做一层句子级判断，先匹配 local 的明确否定、禁用词引用、诊疗资料归档与非替代性声明，再对绝对化用语匹配以下 signals。前者按规则 ID 和相邻语境判断，后者使用分句营销信号保护。
 
 | 信号 | 判定条件（须同时满足） | 示例（不再命中） |
 | --- | --- | --- |

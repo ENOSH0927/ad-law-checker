@@ -508,7 +508,7 @@
         opts.platforms.forEach(function (p) { platformSet[p] = true; });
       }
       // 仅补查纯汉字字面量。原扫描仍处理自定义空格词条及正则。
-      var gap = /[\u3400-\u9fff][ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3}(?=[\u3400-\u9fff])/g;
+      var gap = /[\u3400-\u9fff](?:[\u200b-\u200d\u2060\ufeff]+|[ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3})(?=[\u3400-\u9fff])/g;
       var compact = '', offsets = [], cursor = 0, hit;
       while (useNorm && (hit = gap.exec(scanText))) {
         compact += scanText.slice(cursor, hit.index + 1);
@@ -518,6 +518,29 @@
       if (cursor) {
         compact += scanText.slice(cursor);
         while (cursor < scanText.length) offsets.push(cursor++);
+      }
+      // ASCII 大小写折叠不改变坐标。短缩写需有独立边界和同分句营销信号。
+      var aliasText = useNorm ? (compact || scanText).replace(/[A-Z]/g, function (ch) { return ch.toLowerCase(); }) : '';
+      function addAlias(alias) {
+        var at = aliasText.indexOf(alias);
+        while (at !== -1) {
+          var last = at + alias.length - 1;
+          var a = compact ? offsets[at] : at, b = compact ? offsets[last] + 1 : last + 1;
+          if (!/[a-z]/.test(alias) || validCode(alias, a, b)) {
+            candidates.push({ start: a, end: b, rule: c.rule, excludeRe: c.excludeRe, compactTerm: c.rule.term });
+          }
+          at = aliasText.indexOf(alias, at + 1);
+        }
+      }
+      function validCode(alias, a, b) {
+        if (/[a-z]/.test(alias[0]) && /[a-zA-Z0-9_./@-]/.test(scanText.charAt(a - 1))) return false;
+        if (/[a-zA-Z0-9_./@-]/.test(scanText.charAt(b))) return false;
+        if (alias.length > 3) return true;
+        var cut = /[，,。！？!?；;\r\n]/;
+        var before = Array.from(scanText.slice(Math.max(0, a - 24), a).split(cut).pop()).slice(-12).join('');
+        var after = Array.from(scanText.slice(b, b + 24).split(cut)[0]).slice(0, 12).join('');
+        var promo = /本品|这款|限时|抢购|下单|促销|到手|优惠|特惠|全网|热卖|承诺|保证/;
+        return promo.test(before) || promo.test(after);
       }
       var lowerText = scanText.toLowerCase();
       var candidates = [];
@@ -536,6 +559,7 @@
         }
         if (!c.isRegex) {
           if (!c.lower) continue;
+          if (useNorm && c.rule.aliases) c.rule.aliases.forEach(addAlias);
           if (compact && /^[\u3400-\u9fff]{2,}$/.test(c.lower)) {
             from = 0;
             while ((idx = compact.indexOf(c.lower, from)) !== -1) {

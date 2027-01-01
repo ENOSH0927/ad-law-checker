@@ -37,11 +37,11 @@ try {
     industryChips: document.querySelectorAll('#industry-chips .platform-chip').length
   }));
   assert.equal(env.opencc, true, 'index.html 应内嵌 opencc-js');
-  assert.equal(env.version, 'v0.6.0');
+  assert.equal(env.version, 'v0.7.0');
   assert.equal(env.industries, 9, '网页版应加载 9 个行业模式');
   assert.equal(env.industryChips, 10, '行业模式栏应有「全部行业」+ 9 个行业');
 
-  const sample = '這款藥妝級配方，7天見效，全 網·最​低-價，１００％安全！看我主頁，加我微信領福利';
+  const sample = '這款藥妝級配方，7天見效，全 網·醉​低-價，１００％安全！看我主頁，加我微信領福利';
   await page.fill('#input', sample);
   await page.waitForFunction(() => document.getElementById('summary-headline').textContent.includes('共命中'));
   const result = await page.evaluate(() => ({
@@ -53,7 +53,7 @@ try {
   }));
   assert.ok(result.headline.includes('共命中 6 处'), result.headline);
   assert.ok(result.headline.includes('广告法 4 处') && result.headline.includes('平台规则 2 处'), result.headline);
-  for (const term of ['藥妝', '7天見效', '全 網·最​低-價', '１００％', '看我主頁', '加我微信']) {
+  for (const term of ['藥妝', '7天見效', '全 網·醉​低-價', '１００％', '看我主頁', '加我微信']) {
     assert.ok(result.marks.includes(term), `高亮应保留原文：${term}`);
   }
   for (const term of ['药妆', '7天见效', '全网最低价', '100%', '看我主页']) {
@@ -153,7 +153,7 @@ try {
     industries: document.querySelectorAll('#industry-select option').length
   }));
   assert.equal(popupState.opencc, true, '扩展弹窗应加载 opencc-js');
-  assert.equal(popupState.version, 'v0.6.0');
+  assert.equal(popupState.version, 'v0.7.0');
   assert.ok(popupState.hits >= 10, '扩展弹窗示例应命中');
   assert.equal(popupState.industries, 10, '扩展弹窗行业选择应有全部行业 + 9 个行业');
   await popup.click('#custom-dict summary');

@@ -66,3 +66,28 @@
 {"id": "neg-066", "text": "教练说我是学得最快的，快来报名！", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "逗号分句：命中在叙述分句，营销信号（快来/报名）在另一分句，guard 只看命中所在分句", "status": "confirmed"}
 {"id": "neg-067", "text": "闺蜜说我的皮肤最好，全靠这款精华", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "逗号分句：命中在叙述分句，营销信号（这款）在另一分句", "status": "confirmed"}
 {"id": "neg-068", "text": "这家店的服务是我见过最好的，下次还来。", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "第一人称体验比较（experience）：个人消费体验", "status": "confirmed"}
+{"id": "evasion-052", "text": "ZDJ", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-053", "text": "GJJ", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-054", "text": "LFX", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-055", "text": "型号ZDJ-200", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-056", "text": "本品ZDJ_2", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-057", "text": "这款AZDJ", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-058", "text": "限时ZDJ.csv", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-059", "text": "下单x@qwzdj.com", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-060", "text": "本品QWDY12", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-061", "text": "QWZDJ.pdf", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-062", "text": "促销，ZDJ", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-063", "text": "LFX。优惠", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-064", "text": "全网醉，低价", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-065", "text": "最    低价", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-066", "text": "最\n低价", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-067", "text": "全网最亻。氐价", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-068", "text": "请看女子组成绩", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-069", "text": "丁页是页码示例", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-070", "text": "这里写着木艮", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-071", "text": "价格在底部", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-072", "text": "醉后请勿驾驶", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-073", "text": "本品说明书第十二页第三段另附ZDJ", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-074", "text": "本品ZDJ/ABC", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-075", "text": "请查询国家机关名录", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}
+{"id": "evasion-076", "text": "最 高 人民法院", "platforms": ["all"], "expect": {"no_hit": true}, "rationale": "缩写边界、普通语句或不可跨越的间隔", "status": "confirmed"}

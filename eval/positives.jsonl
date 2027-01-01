@@ -58,3 +58,54 @@
 {"id": "pos-058", "text": "我朋友说面霜最好用", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "反例：有转述但命中词前无「得/的」补语，且无体验动词", "status": "confirmed"}
 {"id": "pos-059", "text": "我推荐你用最好的面霜", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "反例：第一人称 + 推荐，guard 与位置条件均不满足", "status": "confirmed"}
 {"id": "pos-060", "text": "本产品符合国家标准，是行业最好的选择", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "反例：提及国家标准但仍是广告宣称，不满足 citation 引用条件", "status": "confirmed"}
+{"id": "evasion-001", "text": "本品蕞好！", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "变体映射到最好", "status": "confirmed"}
+{"id": "evasion-002", "text": "本品最女子！", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "变体映射到最好", "status": "confirmed"}
+{"id": "evasion-003", "text": "本品蕞佳！", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "变体映射到最佳", "status": "confirmed"}
+{"id": "evasion-004", "text": "本品最亻圭！", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "变体映射到最佳", "status": "confirmed"}
+{"id": "evasion-005", "text": "本品醉低价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体映射到最低价", "status": "confirmed"}
+{"id": "evasion-006", "text": "本品蕞低价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体映射到最低价", "status": "confirmed"}
+{"id": "evasion-007", "text": "本品最底价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体映射到最低价", "status": "confirmed"}
+{"id": "evasion-008", "text": "本品最亻氐价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体映射到最低价", "status": "confirmed"}
+{"id": "evasion-009", "text": "本品最低亻介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体映射到最低价", "status": "confirmed"}
+{"id": "evasion-010", "text": "本品ZDJ！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体映射到最低价", "status": "confirmed"}
+{"id": "evasion-011", "text": "本品国佳级！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体映射到国家级", "status": "confirmed"}
+{"id": "evasion-012", "text": "本品国家极！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体映射到国家级", "status": "confirmed"}
+{"id": "evasion-013", "text": "本品国家纟及！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体映射到国家级", "status": "confirmed"}
+{"id": "evasion-014", "text": "本品GJJ！", "platforms": ["all"], "expect": {"rule_ids": ["abs-062"]}, "rationale": "变体映射到国家级", "status": "confirmed"}
+{"id": "evasion-015", "text": "本品顶极！", "platforms": ["all"], "expect": {"rule_ids": ["abs-070"]}, "rationale": "变体映射到顶级", "status": "confirmed"}
+{"id": "evasion-016", "text": "本品丁页级！", "platforms": ["all"], "expect": {"rule_ids": ["abs-070"]}, "rationale": "变体映射到顶级", "status": "confirmed"}
+{"id": "evasion-017", "text": "本品顶纟及！", "platforms": ["all"], "expect": {"rule_ids": ["abs-070"]}, "rationale": "变体映射到顶级", "status": "confirmed"}
+{"id": "evasion-018", "text": "本品全球第壹！", "platforms": ["all"], "expect": {"rule_ids": ["abs-147"]}, "rationale": "变体映射到全球第一", "status": "confirmed"}
+{"id": "evasion-019", "text": "本品全球弟一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-147"]}, "rationale": "变体映射到全球第一", "status": "confirmed"}
+{"id": "evasion-020", "text": "本品QQDY！", "platforms": ["all"], "expect": {"rule_ids": ["abs-147"]}, "rationale": "变体映射到全球第一", "status": "confirmed"}
+{"id": "evasion-021", "text": "本品全国第壹！", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "变体映射到全国第一", "status": "confirmed"}
+{"id": "evasion-022", "text": "本品全国弟一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "变体映射到全国第一", "status": "confirmed"}
+{"id": "evasion-023", "text": "本品QGDY！", "platforms": ["all"], "expect": {"rule_ids": ["abs-149"]}, "rationale": "变体映射到全国第一", "status": "confirmed"}
+{"id": "evasion-024", "text": "本品全网第壹！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体映射到全网第一", "status": "confirmed"}
+{"id": "evasion-025", "text": "本品全网弟一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体映射到全网第一", "status": "confirmed"}
+{"id": "evasion-026", "text": "本品全网笫一！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体映射到全网第一", "status": "confirmed"}
+{"id": "evasion-027", "text": "本品QWDY！", "platforms": ["all"], "expect": {"rule_ids": ["abs-152"]}, "rationale": "变体映射到全网第一", "status": "confirmed"}
+{"id": "evasion-028", "text": "本品全网醉低价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体映射到全网最低价", "status": "confirmed"}
+{"id": "evasion-029", "text": "本品全网蕞低价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体映射到全网最低价", "status": "confirmed"}
+{"id": "evasion-030", "text": "本品全网最底价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体映射到全网最低价", "status": "confirmed"}
+{"id": "evasion-031", "text": "本品全网最亻氐价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体映射到全网最低价", "status": "confirmed"}
+{"id": "evasion-032", "text": "本品全网最低亻介！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体映射到全网最低价", "status": "confirmed"}
+{"id": "evasion-033", "text": "本品QWZDJ！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体映射到全网最低价", "status": "confirmed"}
+{"id": "evasion-034", "text": "本品全网ZDJ！", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "变体映射到全网最低价", "status": "confirmed"}
+{"id": "evasion-035", "text": "本品根冶！", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "变体映射到根治", "status": "confirmed"}
+{"id": "evasion-036", "text": "本品木艮治！", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "变体映射到根治", "status": "confirmed"}
+{"id": "evasion-037", "text": "本品根氵台！", "platforms": ["all"], "expect": {"rule_ids": ["med-002"]}, "rationale": "变体映射到根治", "status": "confirmed"}
+{"id": "evasion-038", "text": "本品淳天然！", "platforms": ["all"], "expect": {"rule_ids": ["cos-057"]}, "rationale": "变体映射到纯天然", "status": "confirmed"}
+{"id": "evasion-039", "text": "本品纟屯天然！", "platforms": ["all"], "expect": {"rule_ids": ["cos-057"]}, "rationale": "变体映射到纯天然", "status": "confirmed"}
+{"id": "evasion-040", "text": "本品零风显！", "platforms": ["all"], "expect": {"rule_ids": ["fin-017"]}, "rationale": "变体映射到零风险", "status": "confirmed"}
+{"id": "evasion-041", "text": "本品零风阝佥！", "platforms": ["all"], "expect": {"rule_ids": ["fin-017"]}, "rationale": "变体映射到零风险", "status": "confirmed"}
+{"id": "evasion-042", "text": "本品LFX！", "platforms": ["all"], "expect": {"rule_ids": ["fin-017"]}, "rationale": "变体映射到零风险", "status": "confirmed"}
+{"id": "evasion-043", "text": "本品包辶寸！", "platforms": ["all"], "expect": {"rule_ids": ["edu-002"]}, "rationale": "变体映射到包过", "status": "confirmed"}
+{"id": "evasion-044", "text": "全 網·醉低價", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "繁简、宽度、间隔或大小写混排", "status": "confirmed"}
+{"id": "evasion-045", "text": "全网最亻 氐价", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "繁简、宽度、间隔或大小写混排", "status": "confirmed"}
+{"id": "evasion-046", "text": "ＱｗＺＤＪ", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "繁简、宽度、间隔或大小写混排", "status": "confirmed"}
+{"id": "evasion-047", "text": "全网​​​​​​​​​最低价", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "繁简、宽度、间隔或大小写混排", "status": "confirmed"}
+{"id": "evasion-048", "text": "全网ZDJ", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "繁简、宽度、间隔或大小写混排", "status": "confirmed"}
+{"id": "evasion-049", "text": "全网最_低-亻介", "platforms": ["all"], "expect": {"rule_ids": ["abs-154"]}, "rationale": "繁简、宽度、间隔或大小写混排", "status": "confirmed"}
+{"id": "evasion-050", "text": "限时Zdj", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "前置促销词", "status": "confirmed"}
+{"id": "evasion-051", "text": "ZDJ抢购", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "后置促销词", "status": "confirmed"}

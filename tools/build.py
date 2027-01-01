@@ -441,6 +441,23 @@ def _check_context_regex(label: str, pattern: str) -> list[str]:
     return errors
 
 
+def validate_aliases(data: dict) -> list[str]:
+    errors = []
+    seen = {r["term"].lower() for r in data["rules"] if isinstance(r.get("term"), str)}
+    for rule in data["rules"]:
+        aliases = rule.get("aliases", [])
+        if not isinstance(aliases, list) or (aliases and rule.get("pattern")):
+            errors.append(f"{rule.get('id')}：aliases 仅限字面量规则的数组")
+            continue
+        for alias in aliases:
+            if (not isinstance(alias, str) or not re.fullmatch(r"[a-z\u3400-\u9fff]{2,32}", alias)
+                    or (not alias[-1].isascii() and any(c.isascii() for c in alias)) or alias in seen):
+                errors.append(f"{rule.get('id')}：无效或重复的别名 {alias!r}")
+            else:
+                seen.add(alias)
+    return errors
+
+
 def validate_context(data: dict) -> list[str]:
     """校验句子级语境识别配置（data.context，可选）。"""
     errors: list[str] = []
@@ -595,6 +612,7 @@ def main() -> int:
         + validate_industries(data, idata)
         + validate_t2s(t2s)
         + validate_vendor()
+        + validate_aliases(data)
         + validate_context(data)
     )
     if errors:

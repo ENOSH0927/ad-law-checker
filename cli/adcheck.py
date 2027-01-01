@@ -742,7 +742,7 @@ class Engine:
         min_w = LEVEL_WEIGHT[min_level]
         cat_set = set(categories) if categories else None
         # 补充扫描保留原文坐标，正则和含空格词条仍按原文匹配。
-        gap = re.compile(r"[\u3400-\u9fff][ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3}(?=[\u3400-\u9fff])")
+        gap = re.compile(r"[\u3400-\u9fff](?:[\u200b-\u200d\u2060\ufeff]+|[ \u3000\u00a0·*_\-\u200b-\u200d\u2060\ufeff]{1,3})(?=[\u3400-\u9fff])")
         offsets = []
         cursor = 0
         compact = ""
@@ -753,6 +753,24 @@ class Engine:
             if cursor:
                 offsets.extend(range(cursor, len(scan_text)))
                 compact = "".join(scan_text[i] for i in offsets)
+        alias_text = (compact or scan_text).translate(
+            str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+        ) if use_norm else ""
+        boundary = re.compile(r"[a-zA-Z0-9_./@-]")
+        cut = re.compile(r"[，,。！？!?；;\r\n]")
+        promo = re.compile(r"本品|这款|限时|抢购|下单|促销|到手|优惠|特惠|全网|热卖|承诺|保证")
+
+        def valid_code(alias, a, b):
+            if alias[0].isascii() and a and boundary.match(scan_text[a - 1]):
+                return False
+            if boundary.match(scan_text[b:b + 1]):
+                return False
+            if len(alias) > 3:
+                return True
+            before = cut.split(scan_text[max(0, a - 12):a])[-1]
+            after = cut.split(scan_text[b:b + 12])[0]
+            return promo.search(before) or promo.search(after)
+
         lower_text = scan_text.lower()
         candidates = []
 
@@ -784,6 +802,17 @@ class Engine:
                 term = item["lower"]
                 if not term:
                     continue
+                if use_norm:
+                    for alias in rule.get("aliases", []):
+                        pos = alias_text.find(alias)
+                        while pos >= 0:
+                            last = pos + len(alias) - 1
+                            a = offsets[pos] if compact else pos
+                            b = offsets[last] + 1 if compact else last + 1
+                            if not alias[-1].isascii() or valid_code(alias, a, b):
+                                candidates.append({"start": a, "end": b, "rule": rule,
+                                                   "exclude": item["exclude"], "compact_term": rule["term"]})
+                            pos = alias_text.find(alias, pos + 1)
                 if compact and re.fullmatch(r"[\u3400-\u9fff]{2,}", term):
                     pos = compact.find(term)
                     while pos >= 0:

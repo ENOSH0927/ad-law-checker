@@ -2,7 +2,7 @@
   "meta": {
     "name": "广告法违禁词检测器",
     "repo": "https://github.com/ENOSH0927/ad-law-checker",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "updated": "2027-01-01",
     "rule_count": 832,
     "disclaimer": "本工具仅作广告文案自查参考，不构成法律意见，也不能替代市场监管部门的认定或执业律师的意见。词库为开源社区整理，可能存在遗漏、滞后或误报；是否违法需结合商品或服务类别、资质、证据与具体语境判断。",
@@ -296,7 +296,7 @@
     {
       "id": "abs-001",
       "term": "最好",
-      "aliases": ["蕞好", "最女子"],
+      "aliases": ["蕞好", "醉好"],
       "category": "absolute",
       "level": "high",
       "advice": "改为“较好”“深受用户喜爱”等温和表达，或用可验证的具体数据替代。",

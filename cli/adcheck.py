@@ -765,11 +765,12 @@ class Engine:
                 return False
             if boundary.match(scan_text[b:b + 1]):
                 return False
-            if len(alias) > 3:
-                return True
             before = cut.split(scan_text[max(0, a - 12):a])[-1]
             after = cut.split(scan_text[b:b + 12])[0]
-            return promo.search(before) or promo.search(after)
+            if (re.search(r'(?:型号|编号|代号|编码|货号|文件名|变量名|项目名)(?:为|是|叫|[:：])?[ “「"]*$', before)
+                    or re.match(r'[ ”」"]*(?:是|为|作为)?(?:项目|产品|内部)?(?:代号|型号|编号|编码|文件名)', after)):
+                return False
+            return len(alias) > 3 or promo.search(before) or promo.search(after)
 
         lower_text = scan_text.lower()
         candidates = []
@@ -809,9 +810,11 @@ class Engine:
                             last = pos + len(alias) - 1
                             a = offsets[pos] if compact else pos
                             b = offsets[last] + 1 if compact else last + 1
-                            if not alias[-1].isascii() or valid_code(alias, a, b):
+                            if not (alias == "木艮治" and scan_text[b:b+1] == "疗") and (
+                                    not alias[-1].isascii() or valid_code(alias, a, b)):
                                 candidates.append({"start": a, "end": b, "rule": rule,
-                                                   "exclude": item["exclude"], "compact_term": rule["term"]})
+                                                   "exclude": item["exclude"], "compact_term": rule["term"],
+                                                   "confidence": "low" if alias[-1].isascii() else "medium"})
                             pos = alias_text.find(alias, pos + 1)
                 if compact and re.fullmatch(r"[\u3400-\u9fff]{2,}", term):
                     pos = compact.find(term)
@@ -941,6 +944,12 @@ class Engine:
                 m["start"], m["end"] = starts[ns], ends[ne - 1]
             m["text"] = text[m["start"]: m["end"]]
             m["matched_text"] = matched
+            m.setdefault("confidence", "high")
+            m["review_required"] = m["confidence"] != "high"
+            if m["review_required"]:
+                label = "低" if m["confidence"] == "low" else "中"
+                advice = f"识别可信度{label}，保留原文，请人工复核。" + m["rule"].get("advice", "")
+                m["rule"] = dict(m["rule"], rewrite="", review_required=True, advice=advice)
             if matched != m["text"]:
                 m["normalized"] = True
         if trace is not None:
@@ -1191,6 +1200,8 @@ def group_matches(matches: list[dict], engine: Engine) -> list[dict]:
                 "first_text": m["text"],
                 "first_matched": m.get("matched_text", m["text"]),
             }
+        if m.get("review_required"):
+            groups[rid]["rule"] = m["rule"]
         groups[rid]["count"] += 1
     grouped = list(groups.values())
     grouped.sort(key=lambda g: (-LEVEL_WEIGHT[g["rule"]["level"]], g["first_index"]))
@@ -1392,6 +1403,8 @@ def _json_matches(matches: list[dict], engine: Engine, scope: str) -> list[dict]
             "level_name": engine.levels[rule["level"]]["name"],
             "advice": engine.advice_of(rule),
             "basis": engine.basis_of(rule),
+            "confidence": m["confidence"],
+            "review_required": m["review_required"],
             "rewrite": engine.expand_rewrite(rule, m.get("matched_text") or m["text"]),
             "exemption": cat.get("exemption", ""),
             "sources": [

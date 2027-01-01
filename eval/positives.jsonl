@@ -59,7 +59,7 @@
 {"id": "pos-059", "text": "我推荐你用最好的面霜", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "反例：第一人称 + 推荐，guard 与位置条件均不满足", "status": "confirmed"}
 {"id": "pos-060", "text": "本产品符合国家标准，是行业最好的选择", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "反例：提及国家标准但仍是广告宣称，不满足 citation 引用条件", "status": "confirmed"}
 {"id": "evasion-001", "text": "本品蕞好！", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "变体映射到最好", "status": "confirmed"}
-{"id": "evasion-002", "text": "本品最女子！", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "变体映射到最好", "status": "confirmed"}
+{"id": "evasion-002", "text": "本品醉好！", "platforms": ["all"], "expect": {"rule_ids": ["abs-001"]}, "rationale": "变体映射到最好", "status": "confirmed"}
 {"id": "evasion-003", "text": "本品蕞佳！", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "变体映射到最佳", "status": "confirmed"}
 {"id": "evasion-004", "text": "本品最亻圭！", "platforms": ["all"], "expect": {"rule_ids": ["abs-002"]}, "rationale": "变体映射到最佳", "status": "confirmed"}
 {"id": "evasion-005", "text": "本品醉低价！", "platforms": ["all"], "expect": {"rule_ids": ["abs-009"]}, "rationale": "变体映射到最低价", "status": "confirmed"}

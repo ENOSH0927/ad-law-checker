@@ -22,9 +22,9 @@ const DEMO = '姐妹们冲！这款「焕颜修护精华」是药妆级配方，
   '无刺激、零添加，100%安全，闭眼入不踩雷～';
 
 test('词库与版本信息', () => {
-  assert.equal(engine.meta.version, '0.7.0');
-  assert.equal(PDATA.meta.version, '0.7.0');
-  assert.equal(IDATA.meta.version, '0.7.0');
+  assert.equal(engine.meta.version, '0.7.1');
+  assert.equal(PDATA.meta.version, '0.7.1');
+  assert.equal(IDATA.meta.version, '0.7.1');
   assert.equal(engine.rules.length, engine.meta.rule_count);
   assert.ok(engine.rules.filter((r) => r.rewrite).length >= 400);
   assert.ok(engine.categories.every((c) => Array.isArray(c.source_ids) && c.source_ids.length && c.exemption));
@@ -473,7 +473,8 @@ test('别名改写保留表情与标点，关闭归一化或过滤类目时不�
     const text = '🎉' + raw + '！';
     const hits = openEngine.findMatches(text);
     assert.deepEqual(hits.map(m => [m.text, m.matchedText]), [[raw, '全网最低价']]);
-    assert.equal(openEngine.buildRewrite(text, hits).text, '🎉优惠价！');
+    assert.equal(hits[0].reviewRequired, true);
+    assert.equal(openEngine.buildRewrite(text, hits).text, text);
     assert.deepEqual(openEngine.findMatches(text, { normalize: false }), []);
     assert.deepEqual(openEngine.findMatches(text, { categories: ['medical'] }), []);
   }

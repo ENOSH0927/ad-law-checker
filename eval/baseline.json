@@ -1,6 +1,6 @@
 {
   "generated_at": "2027-01-01",
-  "rules_version": "0.7.0",
+  "rules_version": "0.7.1",
   "datasets": {
     "positives.jsonl": 111,
     "negatives.jsonl": 93,

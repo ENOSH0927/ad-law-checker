@@ -526,8 +526,9 @@
         while (at !== -1) {
           var last = at + alias.length - 1;
           var a = compact ? offsets[at] : at, b = compact ? offsets[last] + 1 : last + 1;
-          if (!/[a-z]/.test(alias) || validCode(alias, a, b)) {
-            candidates.push({ start: a, end: b, rule: c.rule, excludeRe: c.excludeRe, compactTerm: c.rule.term });
+          if (!(alias === '木艮治' && scanText[b] === '疗') &&
+              (!/[a-z]/.test(alias) || validCode(alias, a, b))) {
+            candidates.push({ start: a, end: b, rule: c.rule, excludeRe: c.excludeRe, compactTerm: c.rule.term, confidence: /[a-z]/.test(alias) ? "low" : "medium" });
           }
           at = aliasText.indexOf(alias, at + 1);
         }
@@ -535,12 +536,14 @@
       function validCode(alias, a, b) {
         if (/[a-z]/.test(alias[0]) && /[a-zA-Z0-9_./@-]/.test(scanText.charAt(a - 1))) return false;
         if (/[a-zA-Z0-9_./@-]/.test(scanText.charAt(b))) return false;
-        if (alias.length > 3) return true;
+
         var cut = /[，,。！？!?；;\r\n]/;
         var before = Array.from(scanText.slice(Math.max(0, a - 24), a).split(cut).pop()).slice(-12).join('');
         var after = Array.from(scanText.slice(b, b + 24).split(cut)[0]).slice(0, 12).join('');
         var promo = /本品|这款|限时|抢购|下单|促销|到手|优惠|特惠|全网|热卖|承诺|保证/;
-        return promo.test(before) || promo.test(after);
+        if (/(?:型号|编号|代号|编码|货号|文件名|变量名|项目名)(?:为|是|叫|[:：])?[ “「"]*$/.test(before) ||
+            /^[ ”」"]*(?:是|为|作为)?(?:项目|产品|内部)?(?:代号|型号|编号|编码|文件名)/.test(after)) return false;
+        return alias.length > 3 || promo.test(before) || promo.test(after);
       }
       var lowerText = scanText.toLowerCase();
       var candidates = [];
@@ -623,6 +626,13 @@
         if (norm) { h.start = norm.startMap[ns]; h.end = norm.endMap[ne - 1]; }
         h.text = text.slice(h.start, h.end);
         h.matchedText = matched;
+        h.confidence = h.confidence || 'high';
+        h.reviewRequired = h.confidence !== 'high';
+        if (h.reviewRequired) {
+          var label = h.confidence === 'low' ? '低' : '中';
+          h.rule = Object.assign({}, h.rule, { rewrite: '', reviewRequired: true,
+            advice: '识别可信度' + label + '，保留原文，请人工复核。' + (h.rule.advice || '') });
+        }
         if (matched !== h.text) h.normalized = true;
       });
       return chosen;
@@ -814,6 +824,7 @@
       matches.forEach(function (m, idx) {
         var id = m.rule.id;
         if (!groups[id]) groups[id] = { rule: m.rule, count: 0, firstIndex: idx, firstText: m.text, firstMatched: m.matchedText || m.text, starts: [] };
+        if (m.reviewRequired) groups[id].rule = m.rule;
         groups[id].count++;
         groups[id].starts.push(m.start);
       });

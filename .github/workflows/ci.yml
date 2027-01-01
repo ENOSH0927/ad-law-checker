@@ -34,6 +34,7 @@ jobs:
           node-version: "22"
       - name: 校验词库并确认网页 / 扩展生成文件已同步
         run: python tools/build.py --check
+      - run: python tools/rules.py check
       - name: 校验繁简单字映射表与 opencc-js 同步
         run: node tools/gen_t2s.mjs --check
       - name: 检查 JavaScript 语法
@@ -81,6 +82,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build portable packages
         run: |
+          python tools/rules.py audit > rules-audit.json
           python tools/build_skill.py --check --zip ad-law-checker-codex.zip
           (cd extension && zip -qr ../ad-law-checker-extension.zip .)
           sha256sum ad-law-checker-*.zip index.html > SHA256SUMS
@@ -91,6 +93,7 @@ jobs:
             ad-law-checker-*.zip
             index.html
             SHA256SUMS
+            rules-audit.json
 
   release:
     needs: package

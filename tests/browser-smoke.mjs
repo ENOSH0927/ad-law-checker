@@ -37,7 +37,7 @@ try {
     industryChips: document.querySelectorAll('#industry-chips .platform-chip').length
   }));
   assert.equal(env.opencc, true, 'index.html 应内嵌 opencc-js');
-  assert.equal(env.version, 'v0.8.2');
+  assert.equal(env.version, 'v0.9.0');
   assert.equal(env.industries, 9, '网页版应加载 9 个行业模式');
   assert.equal(env.industryChips, 10, '行业模式栏应有「全部行业」+ 9 个行业');
 
@@ -156,7 +156,7 @@ try {
     industries: document.querySelectorAll('#industry-select option').length
   }));
   assert.equal(popupState.opencc, true, '扩展弹窗应加载 opencc-js');
-  assert.equal(popupState.version, 'v0.8.2');
+  assert.equal(popupState.version, 'v0.9.0');
   assert.ok(popupState.hits >= 10, '扩展弹窗示例应命中');
   assert.equal(popupState.industries, 10, '扩展弹窗行业选择应有全部行业 + 9 个行业');
   await popup.click('#custom-dict summary');

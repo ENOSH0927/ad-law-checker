@@ -1,0 +1,11 @@
+{
+  "version": "0.9.0",
+  "rules": 1020,
+  "sources": 44,
+  "sha256": {
+    "words.json": "cd4e4063aedec08beb4b12e937f2d71021b09e81973e6125f5c2a412e78eaf9d",
+    "platforms.json": "9e06cb496116a5846abd8f5ad4d0d71c188c8fc781a5a15b6371ad67c2080e4d",
+    "industries.json": "46c013a20fa7c256b8fb18d24ca6d9d4ed07adf31aab9dd39b2c02cfc24aad00",
+    "t2s.json": "f5744951e3b8f5ae0e49c0d76932bb46045da96a139e3545b088fffd30ae5931"
+  }
+}

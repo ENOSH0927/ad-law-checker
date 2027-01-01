@@ -2,7 +2,7 @@
 
 > 也常被叫作「极限词雷达」：粘贴文案或在网页输入框里直接输入，本地标出风险词、给出替换建议、自动改写稿与法律依据；除国家广告法词库外，还内置 10 个中国主流内容与电商平台的规则包、9 个行业模式、自定义词库与批量检测，并能自动识别繁体、异体与全角写法。网页版与扩展离线自包含、**文案不上传**。
 
-![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![industries](https://img.shields.io/badge/行业模式-9%20个(%2B49%20条专项)-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.8.2-E4572E) [![action](https://img.shields.io/badge/GitHub-Action-1E1B17)](action.yml) [![deps](https://img.shields.io/badge/运行时依赖-1%20个已内置(opencc--js)-2F6B62)](THIRD_PARTY_NOTICES.md) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
+![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![industries](https://img.shields.io/badge/行业模式-9%20个(%2B49%20条专项)-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.9.0-E4572E) [![action](https://img.shields.io/badge/GitHub-Action-1E1B17)](action.yml) [![deps](https://img.shields.io/badge/运行时依赖-1%20个已内置(opencc--js)-2F6B62)](THIRD_PARTY_NOTICES.md) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
 
 ![页面截图](docs/screenshot.png)
 
@@ -54,6 +54,20 @@ v0.8.2 对比结果中 remaining 包括同一规则的归一化变体，changed 
 维护时只编辑原始 CLI 和 data 文件，再运行 python tools/build_skill.py 同步技能副本。用 python tools/build_skill.py --check --zip ad-law-checker.zip 生成独立安装包。已安装的技能是版本快照，升级后需重新安装。
 
 CI 在测试通过后提供 Skill、浏览器扩展、单文件网页和 SHA256SUMS。推送 v 开头的版本标签时另外创建 GitHub Release 草稿，由维护者审核发布。
+
+## 规则治理（v0.9.0）
+
+在仓库根目录运行以下命令。历史比较和恢复需要本地 Git 中存在相应提交。
+
+    python tools/rules.py check
+    python tools/rules.py audit --as-of 2027-01-01 --days 180
+    python tools/rules.py diff 3497003
+    python tools/rules.py restore 3497003 ../review-082
+    python ../review-082/cli/adcheck.py --version
+
+- check 校验当前规则、来源关联、来源网址格式、日期与 data/rules.lock.json 的四份文件摘要。修改后先审阅 diff HEAD，再执行 python tools/rules.py lock 并提交锁文件。常规 build 和 Skill 同步仍需执行。
+- audit 按来源列出受影响规则。生效起日 effective_from 或 effective，截止日 effective_to 当天仍有效。月份精度在当月标为 month_only。空日期不代表过期。规则可单独填写起止日，时间提示不自动禁用规则。来源的 last_verified_at 只在人工查阅原文后填写，默认 180 天提示复核。离线检查不判断网址可达性和法律效力。
+- diff 对照指定提交与工作树，按范围和 ID 统计增删，列出字段变化、继承类目、来源和语境配置等。restore 将指定提交的四份 JSON 原样导出到新目录，搭配当前 CLI 进行加载验证，保留 snapshot.json。只恢复词库，不运行旧代码，也不改动当前项目。旧版没有锁文件时以 Git 提交内容为准。
 
 ## 快速开始
 
@@ -387,7 +401,7 @@ jobs:
 
 ## 词库
 
-当前版本 **v0.8.2**（更新于 2027-01-01），共 **971 条基础规则**：广告法词库 **832 条** + 平台规则 **139 条**；另有 **9 个行业模式、49 条行业专项规则**（仅在对应行业模式下启用，不计入基础 971 条）。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。v0.5.0 未改动基础规则条数，新增行业模式、自定义词库、批量检测与 GitHub Action。
+当前版本 **v0.9.0**（更新于 2027-01-01），共 **971 条基础规则**：广告法词库 **832 条** + 平台规则 **139 条**；另有 **9 个行业模式、49 条行业专项规则**（仅在对应行业模式下启用，不计入基础 971 条）。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。v0.5.0 未改动基础规则条数，新增行业模式、自定义词库、批量检测与 GitHub Action。
 
 | 类目 | 规则数 | 正则 | 替换建议 | 典型示例 |
 | --- | ---: | ---: | ---: | --- |

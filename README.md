@@ -41,6 +41,16 @@
 - **词库浏览器**：网页内可按「广告法词库 / 平台规则」切换，按类目浏览、搜索全部 971 条基础规则（832 条广告法 + 139 条平台规则），点击查看替换建议、依据来源、豁免与边界说明；
 - **命令行版**：支持 `text / json / md / csv` 输出、按等级与类目筛选、`--platform` 选择平台、`--industry` 行业模式、`--custom-rules` 自定义词库、`--batch` 批量检测目录/glob、`--fail-on` 退出码、`--rewrite` 改写稿。
 
+## Codex 审稿技能
+
+将 [skills/ad-law-checker](skills/ad-law-checker) 整个目录复制到 Codex 用户技能目录（默认 ~/.codex/skills/），重启 Codex 后可试用下面的指令。
+
+> $ad-law-checker 审查这份小红书招生稿，区分规则命中与需核实的事实，提供修改稿并复检。
+
+也可指定两个文件进行对比，或指定文件夹批量生成 Markdown 报告。检测脚本使用 Python 3.9+ 标准库在本地运行。发送给 Codex 的文案及工具输出受会话的数据设置约束。需要全程离线时请单独使用 CLI 或网页版。
+
+维护时只编辑原始 CLI 和 data 文件，再运行 python tools/build_skill.py 同步技能副本。用 python tools/build_skill.py --check --zip ad-law-checker.zip 生成独立安装包。已安装的技能是版本快照，升级后需重新安装。
+
 ## 快速开始
 
 ### 网页版（推荐）

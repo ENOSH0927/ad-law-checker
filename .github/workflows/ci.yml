@@ -71,3 +71,40 @@ jobs:
           python cli/adcheck.py --batch "$tmpdir" --out-dir "$tmpdir/out" --format md --no-color
           test -f "$tmpdir/out/summary.md" && test -f "$tmpdir/out/a.txt.adcheck.md"
           rm -rf "$tmpdir"
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build portable packages
+        run: |
+          python tools/build_skill.py --check --zip ad-law-checker-codex.zip
+          (cd extension && zip -qr ../ad-law-checker-extension.zip .)
+          sha256sum ad-law-checker-*.zip index.html > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ad-law-checker
+          path: |
+            ad-law-checker-*.zip
+            index.html
+            SHA256SUMS
+
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ad-law-checker
+      - name: Create a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes ad-law-checker-*.zip index.html SHA256SUMS

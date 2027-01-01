@@ -515,7 +515,7 @@ class Engine:
                 {
                     "rule": rule,
                     "regex": re.compile(pattern, re.IGNORECASE) if pattern else None,
-                    "lower": None if pattern else rule["term"].lower(),
+                    "lower": None if pattern else rule["term"].replace("İ", "I").lower(),
                     "exclude": re.compile(rule["exclude"], re.IGNORECASE) if rule.get("exclude") else None,
                 }
             )
@@ -786,7 +786,8 @@ class Engine:
                 return False
             return len(alias) > 3 or promo.search(before) or promo.search(after)
 
-        lower_text = scan_text.lower()
+        # Keep offsets stable when lowercasing U+0130.
+        lower_text = scan_text.replace("İ", "I").lower()
         candidates = []
 
         def orig_span(ns: int, ne: int) -> tuple[int, int]:
@@ -958,6 +959,12 @@ class Engine:
                 m["start"], m["end"] = starts[ns], ends[ne - 1]
             m["text"] = text[m["start"]: m["end"]]
             m["matched_text"] = matched
+            left = scan_text[max(0, ns - 64):ns]
+            right = scan_text[ne:ne + 64]
+            if (re.search(r'(?:不|未|无|无法|不能|不会|并非|禁止|不得|拒绝)(?:保证|承诺|宣称|提供|是|能|可)?[ 　]*$', left) or re.search(r'^[^。！？?!；;\r\n]{0,48}[？?]', right)
+                    or (re.search(r'[“「『"‘][^”」』"’\r\n]*$', left) and re.search(r'^[^“「『"‘\r\n]*[”」』"’]', right))
+                    or (matched == "最好" and re.match(r"^ *的? *(?:朋友|同学|伙伴)", right))):
+                m.setdefault("confidence", "medium")
             m.setdefault("confidence", "high")
             m["review_required"] = m["confidence"] != "high"
             if m["review_required"]:

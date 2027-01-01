@@ -2,7 +2,7 @@
 
 > 也常被叫作「极限词雷达」：粘贴文案或在网页输入框里直接输入，本地标出风险词、给出替换建议、自动改写稿与法律依据；除国家广告法词库外，还内置 10 个中国主流内容与电商平台的规则包、9 个行业模式、自定义词库与批量检测，并能自动识别繁体、异体与全角写法。网页版与扩展离线自包含、**文案不上传**。
 
-![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![industries](https://img.shields.io/badge/行业模式-9%20个(%2B49%20条专项)-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.8.0-E4572E) [![action](https://img.shields.io/badge/GitHub-Action-1E1B17)](action.yml) [![deps](https://img.shields.io/badge/运行时依赖-1%20个已内置(opencc--js)-2F6B62)](THIRD_PARTY_NOTICES.md) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
+![rules](https://img.shields.io/badge/规则-971%20条(广告法%20832%20%2B%20平台%20139)-E4572E) ![platforms](https://img.shields.io/badge/平台规则-10%20个平台-2F6B62) ![industries](https://img.shields.io/badge/行业模式-9%20个(%2B49%20条专项)-2F6B62) ![rewrite](https://img.shields.io/badge/自动替换建议-620%20条-2F6B62) ![extension](https://img.shields.io/badge/浏览器扩展-v0.8.2-E4572E) [![action](https://img.shields.io/badge/GitHub-Action-1E1B17)](action.yml) [![deps](https://img.shields.io/badge/运行时依赖-1%20个已内置(opencc--js)-2F6B62)](THIRD_PARTY_NOTICES.md) [![license](https://img.shields.io/badge/license-MIT-1E1B17)](LICENSE)
 
 ![页面截图](docs/screenshot.png)
 
@@ -43,13 +43,17 @@
 
 ## Codex 审稿技能
 
+v0.8.2 对比结果中 remaining 包括同一规则的归一化变体，changed 列出其中发生变化的写法或复核状态。rule_delta 按范围与规则统计次数变化。语义复核由 Codex 对照两稿执行，脚本本身不推断事实等价性。疑问、否定和引语使用有限窗口保护，仍需人工确认。
+
 将 [skills/ad-law-checker](skills/ad-law-checker) 整个目录复制到 Codex 用户技能目录（默认 ~/.codex/skills/），重启 Codex 后可试用下面的指令。
 
-> $ad-law-checker 审查这份小红书招生稿，区分规则命中与需核实的事实，提供修改稿并复检。
+> $ad-law-checker 审查这份推广文案，区分规则命中与需核实的事实，提供修改稿并复检。
 
 也可指定两个文件进行对比，或指定文件夹批量生成 Markdown 报告。检测脚本使用 Python 3.9+ 标准库在本地运行。发送给 Codex 的文案及工具输出受会话的数据设置约束。需要全程离线时请单独使用 CLI 或网页版。
 
 维护时只编辑原始 CLI 和 data 文件，再运行 python tools/build_skill.py 同步技能副本。用 python tools/build_skill.py --check --zip ad-law-checker.zip 生成独立安装包。已安装的技能是版本快照，升级后需重新安装。
+
+CI 在测试通过后提供 Skill、浏览器扩展、单文件网页和 SHA256SUMS。推送 v 开头的版本标签时另外创建 GitHub Release 草稿，由维护者审核发布。
 
 ## 快速开始
 
@@ -383,7 +387,7 @@ jobs:
 
 ## 词库
 
-当前版本 **v0.8.0**（更新于 2027-01-01），共 **971 条基础规则**：广告法词库 **832 条** + 平台规则 **139 条**；另有 **9 个行业模式、49 条行业专项规则**（仅在对应行业模式下启用，不计入基础 971 条）。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。v0.5.0 未改动基础规则条数，新增行业模式、自定义词库、批量检测与 GitHub Action。
+当前版本 **v0.8.2**（更新于 2027-01-01），共 **971 条基础规则**：广告法词库 **832 条** + 平台规则 **139 条**；另有 **9 个行业模式、49 条行业专项规则**（仅在对应行业模式下启用，不计入基础 971 条）。广告法词库中 **24 条正则规则**（覆盖「X 天见效」「原价 X 现价 Y」「X 分钟直达」等生成式变体）、**481 条带自动替换建议**；平台规则中 **17 条正则**、**139 条带改写建议**。v0.5.0 未改动基础规则条数，新增行业模式、自定义词库、批量检测与 GitHub Action。
 
 | 类目 | 规则数 | 正则 | 替换建议 | 典型示例 |
 | --- | ---: | ---: | ---: | --- |

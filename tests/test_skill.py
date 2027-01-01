@@ -42,6 +42,16 @@ class InstalledSkillTest(unittest.TestCase):
             self.assertEqual(len(diff["platforms"]), 10)
             self.assertEqual(diff["after"], 0)
             self.assertGreater(diff["before"], 0)
+            for variant in ["全網最低價", "QWZDJ", "全网蕞底价"]:
+                payload = json.dumps({"before": "全网最低价", "after": variant}).encode()
+                diff = run("compare.py", stdin=payload)
+                self.assertFalse(diff["added"] or diff["removed"])
+                self.assertEqual(diff["changed"][0]["revised"], variant)
+                self.assertEqual(diff["rule_delta"][0]["delta"], 0)
+            for phrase in ["无法保证治愈。", "本产品无副作用吗？", "本品不承诺全网最低价。",
+                           "用户反馈：“这款全网最低价！”", "最 好 的 朋友"]:
+                item = run("adcheck.py", "--format", "json", stdin=phrase.encode())
+                self.assertEqual(item["rewrite"]["text"], phrase)
             run("compare.py", stdin=b"{}", status=2)
             run("compare.py", str(first), "missing.txt", status=2)
             item = run("adcheck.py", "--format", "json", "--explain", "--file", "-",

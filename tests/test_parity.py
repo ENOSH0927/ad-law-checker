@@ -14,6 +14,9 @@ class ParityTest(unittest.TestCase):
     def test_all_samples(self):
         rows = eval_fp.load_samples()
         self.assertGreaterEqual(len(rows), 500)
+        for phrase in ["İ全网最低价", "🎉İ全网最低价", "无法保证治愈。", "本产品无副作用吗？",
+                       "本品不承诺全网最低价。", "用户反馈：“这款全网最低价！”", "最 好 的 朋友"]:
+            rows.append(dict(id=phrase, text=phrase, platforms=["all"]))
         industries = json.loads((ROOT / "data/industries.json").read_text("utf8"))
         data = json.loads(eval_fp.DATA_PATH.read_text("utf8"))
         pdata = json.loads(eval_fp.PLATFORMS_PATH.read_text("utf8"))

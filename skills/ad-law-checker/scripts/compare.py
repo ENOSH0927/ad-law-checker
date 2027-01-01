@@ -22,13 +22,41 @@ def scan(options, path=None, text=None):
 
 
 def counts(report):
-    return Counter((scope, m["rule_id"], m["text"], m["level"], m["confidence"], m["review_required"])
+    return Counter((scope, m["rule_id"], m["text"], m["level"], m["confidence"], m["review_required"], m.get("normalized_text", m["text"]))
                    for scope in ("matches", "platform_matches") for m in report.get(scope) or [])
 
 
 def entries(items):
     return [dict(scope=k[0], rule_id=k[1], text=k[2], level=k[3], confidence=k[4],
                  review_required=k[5], count=v) for k, v in sorted(items.items())]
+
+
+def compare(before, after):
+    removed, added = before - after, after - before
+    remaining = before & after
+    changed = []
+    for old in removed:
+        for new in added:
+            if old[:2] != new[:2] or old[-1] != new[-1]:
+                continue
+            n = min(removed[old], added[new])
+            if n:
+                removed[old] -= n
+                added[new] -= n
+                remaining[new] += n
+                changed.append(dict(scope=new[0], rule_id=new[1], original=old[2],
+                                    revised=new[2], canonical=new[-1], count=n,
+                                    review_before=old[5], review_after=new[5]))
+    def totals(items):
+        result = Counter()
+        for key, value in items.items():
+            result[key[:2]] += value
+        return result
+    a, b = totals(before), totals(after)
+    delta = [dict(scope=k[0], rule_id=k[1], before=a[k], after=b[k], delta=b[k]-a[k])
+             for k in sorted(a.keys() | b.keys())]
+    return dict(removed=entries(+removed), remaining=entries(remaining), added=entries(+added),
+                changed=changed, rule_delta=delta)
 
 
 def main():
@@ -59,8 +87,7 @@ def main():
     result = dict(version=reports[0]["tool"]["version"], industry=args.industry,
                   platforms=[p["id"] for p in reports[0].get("platforms_checked") or []],
                   before=sum(before.values()), after=sum(after.values()),
-                  removed=entries(before - after), remaining=entries(before & after),
-                  added=entries(after - before))
+                  **compare(before, after))
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

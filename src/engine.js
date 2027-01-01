@@ -263,7 +263,7 @@
         rule: rule,
         isRegex: isRegex,
         re: isRegex ? new RegExp(rule.pattern, 'gi') : null,
-        lower: isRegex ? '' : String(rule.term).toLowerCase(),
+        lower: isRegex ? '' : String(rule.term).replace(/İ/g, 'I').toLowerCase(),
         excludeRe: rule.exclude ? new RegExp(rule.exclude, 'i') : null
       };
     }
@@ -557,7 +557,8 @@
             /^[ ”」"]*(?:是|为|作为)?(?:项目|产品|内部)?(?:代号|型号|编号|编码|文件名)/.test(after)) return false;
         return alias.length > 3 || promo.test(before) || promo.test(after);
       }
-      var lowerText = scanText.toLowerCase();
+      // U+0130 expands under default lowercase and shifts match offsets.
+      var lowerText = scanText.replace(/İ/g, 'I').toLowerCase();
       var candidates = [];
       var i, c, idx, from, m, re;
 
@@ -638,6 +639,13 @@
         if (norm) { h.start = norm.startMap[ns]; h.end = norm.endMap[ne - 1]; }
         h.text = text.slice(h.start, h.end);
         h.matchedText = matched;
+        var left = Array.from(scanText.slice(Math.max(0, ns - 128), ns)).slice(-64).join('');
+        var right = Array.from(scanText.slice(ne, ne + 128)).slice(0, 64).join('');
+        if (/(?:不|未|无|无法|不能|不会|并非|禁止|不得|拒绝)(?:保证|承诺|宣称|提供|是|能|可)?[ 　]*$/u.test(left) || /^[^。！？?!；;\r\n]{0,48}[？?]/u.test(right) ||
+            (/[“「『"‘][^”」』"’\r\n]*$/u.test(left) && /^[^“「『"‘\r\n]*[”」』"’]/u.test(right)) ||
+            (matched === '最好' && /^ *的? *(?:朋友|同学|伙伴)/.test(right))) {
+          h.confidence = h.confidence || 'medium';
+        }
         h.confidence = h.confidence || 'high';
         h.reviewRequired = h.confidence !== 'high';
         if (h.reviewRequired) {

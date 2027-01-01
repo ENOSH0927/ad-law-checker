@@ -1,4 +1,4 @@
 interface:
   display_name: "极限词雷达"
-  short_description: "本地检测中文广告、招生文案和平台风险，逐条复核并复检修改稿"
-  default_prompt: "请用 $ad-law-checker 审查这段招生文案，标明需核实的承诺，保留原意并复检修改稿。"
+  short_description: "本地检测中文广告、推广文案和平台风险，逐条复核并复检修改稿"
+  default_prompt: "请用 $ad-law-checker 审查这段广告文案，标明需核实的承诺，保留原意并复检修改稿。"
